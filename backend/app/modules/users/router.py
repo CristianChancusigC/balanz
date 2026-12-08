@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.csrf import verify_same_origin
 from app.db.session import get_db
-from app.modules.auth.dependencies import require_admin
+from app.modules.auth.dependencies import get_current_user, require_admin
 from app.modules.auth.schemas import MessageResponse
 from app.modules.users.models import Profile
 from app.modules.users.schemas import (
@@ -14,6 +14,8 @@ from app.modules.users.schemas import (
     AdminResetPasswordRequest,
     AdminUpdateUserRequest,
     AdminUserListResponse,
+    UserDirectoryItem,
+    UserDirectoryResponse,
     UserPublicResponse,
 )
 from app.modules.users.service import (
@@ -21,10 +23,31 @@ from app.modules.users.service import (
     UserAlreadyExistsError,
     UserNotFoundError,
     create_user,
+    list_directory_users,
     list_users,
     reset_user_password,
     update_user,
 )
+
+directory_router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+@directory_router.get("/directory", response_model=UserDirectoryResponse)
+def get_user_directory(
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    include_self: Annotated[bool, Query()] = False,
+    search: Annotated[str | None, Query(max_length=120)] = None,
+) -> UserDirectoryResponse:
+    users = list_directory_users(
+        db,
+        exclude_user_id=None if include_self else current_user.id,
+        search=search,
+    )
+    return UserDirectoryResponse(
+        items=[UserDirectoryItem.model_validate(user) for user in users],
+        total=len(users),
+    )
 
 router = APIRouter(
     prefix="/api/admin/users",

@@ -48,6 +48,32 @@ def list_users(
     return list(db.execute(stmt).scalars().all())
 
 
+def list_directory_users(
+    db: Session,
+    *,
+    exclude_user_id: UUID | None = None,
+    search: str | None = None,
+) -> list[Profile]:
+    stmt = (
+        select(Profile)
+        .where(Profile.is_active.is_(True))
+        .order_by(Profile.display_name.asc(), Profile.username.asc())
+    )
+    if exclude_user_id is not None:
+        stmt = stmt.where(Profile.id != exclude_user_id)
+
+    if search and search.strip():
+        pattern = f"%{search.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Profile.display_name.ilike(pattern),
+                Profile.username.ilike(pattern),
+            )
+        )
+
+    return list(db.execute(stmt).scalars().all())
+
+
 def get_user_by_id(db: Session, *, user_id: UUID) -> Profile | None:
     return db.execute(select(Profile).where(Profile.id == user_id)).scalar_one_or_none()
 
