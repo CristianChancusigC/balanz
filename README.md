@@ -48,6 +48,25 @@ docker compose --env-file .env -f infra/docker/docker-compose.yml ps
 
 Más detalles en [infra/README.md](./infra/README.md).
 
+## Ejecutar el backend local (FastAPI + Alembic)
+
+```powershell
+# Crear entorno virtual e instalar dependencias (primera vez)
+python -m venv backend/.venv
+backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
+
+# Aplicar migraciones contra PostgreSQL local
+Set-Location backend
+.\.venv\Scripts\alembic.exe upgrade head
+
+# Levantar servidor local Uvicorn
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
+
+# Ejecutar pruebas y linter
+.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\ruff.exe check app migrations tests
+```
+
 ## Estado actual
 
-- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1` y `Tarea 0.2` completadas).
+- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1`, `Tarea 0.2` y `Tarea 0.3` completadas).
