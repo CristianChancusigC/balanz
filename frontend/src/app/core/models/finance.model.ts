@@ -35,21 +35,27 @@ export interface CounterpartySummary {
   is_guest_unlinked: boolean;
 }
 
+export type PaymentMethod = 'cash' | 'transfer' | 'other';
+export type PaymentStatus = 'pending' | 'confirmed' | 'rejected';
+
 export interface PaymentSummary {
   id: string;
   amount: string;
-  payment_method: 'cash' | 'transfer' | 'other';
+  payment_method: PaymentMethod;
   note: string | null;
-  status: 'pending' | 'confirmed' | 'rejected';
+  status: PaymentStatus;
   submitted_by: string;
+  submitted_by_name?: string | null;
   created_at: string;
   confirmed_by: string | null;
+  confirmed_by_name?: string | null;
   confirmed_at: string | null;
   rejection_note: string | null;
 }
 
 export type DebtDirection = 'owed_to_me' | 'i_owe';
 export type DebtStatus = 'open' | 'settled' | 'cancelled';
+export type HistoryStatus = DebtStatus | PaymentStatus;
 
 export interface DebtItem {
   id: string;
@@ -74,6 +80,9 @@ export interface DebtDetail extends DebtItem {
   expense_description: string | null;
   created_by: string;
   cancelled_at: string | null;
+  available_to_propose: string;
+  can_submit_payment: boolean;
+  is_guest_external_payment_mode: boolean;
   payments: PaymentSummary[];
 }
 
@@ -93,9 +102,10 @@ export interface DashboardResponse {
 }
 
 export interface HistoryItem {
-  event_type: 'debt';
+  event_type: 'debt' | 'payment';
   debt_id: string;
   expense_id: string;
+  payment_id?: string | null;
   expense_type: 'individual' | 'group';
   title: string;
   event_date: string;
@@ -106,7 +116,10 @@ export interface HistoryItem {
   confirmed_paid: string;
   pending_amount: string;
   remaining_amount: string;
-  status: DebtStatus;
+  payment_method?: PaymentMethod | null;
+  note?: string | null;
+  rejection_note?: string | null;
+  status: HistoryStatus;
   created_at: string;
 }
 
@@ -130,4 +143,41 @@ export interface ExpenseMutationResponse {
   expense_id: string;
   status: string;
   debt: DebtItem;
+}
+
+export interface CreatePaymentPayload {
+  amount: string;
+  payment_method: PaymentMethod;
+  note?: string | null;
+}
+
+export interface RejectPaymentPayload {
+  rejection_note?: string | null;
+}
+
+export interface PaymentMutationResponse {
+  payment: PaymentSummary;
+  debt: DebtDetail;
+}
+
+export interface PendingConfirmationItem {
+  payment_id: string;
+  debt_id: string;
+  expense_id: string;
+  expense_title: string;
+  currency: string;
+  amount: string;
+  payment_method: PaymentMethod;
+  note: string | null;
+  submitted_by: string;
+  submitted_by_name: string;
+  debtor_name: string;
+  debt_original_amount: string;
+  debt_remaining_amount: string;
+  created_at: string;
+}
+
+export interface PendingConfirmationListResponse {
+  items: PendingConfirmationItem[];
+  total: number;
 }

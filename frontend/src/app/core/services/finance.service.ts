@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 
 import {
   CreateIndividualExpensePayload,
+  CreatePaymentPayload,
   DashboardResponse,
   DebtDetail,
   DebtListResponse,
@@ -11,6 +12,10 @@ import {
   GuestItem,
   GuestListResponse,
   HistoryListResponse,
+  HistoryStatus,
+  PaymentMutationResponse,
+  PendingConfirmationListResponse,
+  RejectPaymentPayload,
   UserDirectoryResponse,
 } from '../models/finance.model';
 import { MessageResponse } from '../models/user.model';
@@ -82,9 +87,28 @@ export class FinanceService {
     return this.http.get<DebtDetail>(`/api/debts/${debtId}`);
   }
 
+  submitPayment(debtId: string, payload: CreatePaymentPayload): Observable<PaymentMutationResponse> {
+    return this.http.post<PaymentMutationResponse>(`/api/debts/${debtId}/payments`, payload);
+  }
+
+  confirmPayment(paymentId: string): Observable<PaymentMutationResponse> {
+    return this.http.post<PaymentMutationResponse>(`/api/payments/${paymentId}/confirm`, {});
+  }
+
+  rejectPayment(
+    paymentId: string,
+    payload: RejectPaymentPayload = {},
+  ): Observable<PaymentMutationResponse> {
+    return this.http.post<PaymentMutationResponse>(`/api/payments/${paymentId}/reject`, payload);
+  }
+
+  getPendingConfirmations(): Observable<PendingConfirmationListResponse> {
+    return this.http.get<PendingConfirmationListResponse>('/api/payments/pending-confirmations');
+  }
+
   getHistory(filters?: {
     category?: 'all' | 'individual' | 'group';
-    status?: 'open' | 'settled' | 'cancelled' | null;
+    status?: HistoryStatus | null;
     person?: string;
     date_from?: string;
     date_to?: string;
