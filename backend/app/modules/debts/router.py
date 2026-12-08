@@ -72,7 +72,10 @@ def get_my_history(
     current_user: Annotated[Profile, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
     category: Annotated[Literal["all", "individual", "group"], Query()] = "all",
-    item_status: Annotated[Literal["open", "settled", "cancelled"] | None, Query(alias="status")] = None,
+    item_status: Annotated[
+        Literal["open", "settled", "cancelled", "pending", "confirmed", "rejected"] | None,
+        Query(alias="status"),
+    ] = None,
     person: Annotated[str | None, Query(max_length=120)] = None,
     date_from: Annotated[date | None, Query()] = None,
     date_to: Annotated[date | None, Query()] = None,

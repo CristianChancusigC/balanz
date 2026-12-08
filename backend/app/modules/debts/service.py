@@ -27,7 +27,7 @@ def _quantize(amount: Decimal) -> Decimal:
     return amount.quantize(Decimal("0.01"))
 
 
-def _effective_user_id(participant: ExpenseParticipant) -> UUID | None:
+def effective_user_id(participant: ExpenseParticipant) -> UUID | None:
     if participant.user_id is not None:
         return participant.user_id
     if participant.guest is not None:
@@ -36,7 +36,7 @@ def _effective_user_id(participant: ExpenseParticipant) -> UUID | None:
 
 
 def _build_counterparty(participant: ExpenseParticipant) -> CounterpartySummary:
-    effective_uid = _effective_user_id(participant)
+    effective_uid = effective_user_id(participant)
     if participant.user is not None:
         current_name = participant.user.display_name
         kind: Literal["user", "guest"] = "user"
@@ -103,8 +103,8 @@ def _build_debt_item(
     confirmed_paid: Decimal,
     pending_amount: Decimal,
 ) -> DebtItemResponse | None:
-    creditor_uid = _effective_user_id(debt.creditor_participant)
-    debtor_uid = _effective_user_id(debt.debtor_participant)
+    creditor_uid = effective_user_id(debt.creditor_participant)
+    debtor_uid = effective_user_id(debt.debtor_participant)
 
     if creditor_uid == current_user.id:
         direction: Literal["owed_to_me", "i_owe"] = "owed_to_me"
@@ -256,7 +256,10 @@ def get_user_debt_detail(
     debt_id: UUID,
 ) -> DebtDetailResponse | None:
     stmt, _is_debtor, _is_creditor = _user_debts_base_query(current_user.id)
-    stmt = stmt.where(Debt.id == debt_id).options(joinedload(Debt.payments))
+    stmt = stmt.where(Debt.id == debt_id).options(
+        joinedload(Debt.payments).joinedload(Payment.submitter),
+        joinedload(Debt.payments).joinedload(Payment.confirmer),
+    )
 
     debt = db.execute(stmt).scalars().unique().one_or_none()
     if debt is None:
@@ -273,12 +276,29 @@ def get_user_debt_detail(
     if base_item is None:
         return None
 
+    available_to_propose = (
+        max(ZERO, _quantize(base_item.remaining_amount - pending_amount))
+        if base_item.status == DebtStatus.OPEN.value
+        else ZERO
+    )
+    is_guest_external_mode = (
+        base_item.direction == "owed_to_me" and base_item.counterparty.is_guest_unlinked
+    )
+    can_submit_payment = (
+        base_item.status == DebtStatus.OPEN.value
+        and available_to_propose > ZERO
+        and (base_item.direction == "i_owe" or is_guest_external_mode)
+    )
+
     ordered_payments = sorted(debt.payments, key=lambda p: p.created_at, reverse=True)
     return DebtDetailResponse(
         **base_item.model_dump(),
         expense_description=debt.expense.description,
         created_by=debt.expense.created_by,
         cancelled_at=debt.expense.cancelled_at,
+        available_to_propose=available_to_propose,
+        can_submit_payment=can_submit_payment,
+        is_guest_external_payment_mode=is_guest_external_mode,
         payments=[
             PaymentSummaryResponse(
                 id=p.id,
@@ -287,8 +307,10 @@ def get_user_debt_detail(
                 note=p.note,
                 status=p.status,
                 submitted_by=p.submitted_by,
+                submitted_by_name=p.submitter.display_name if p.submitter else None,
                 created_at=p.created_at,
                 confirmed_by=p.confirmed_by,
+                confirmed_by_name=p.confirmer.display_name if p.confirmer else None,
                 confirmed_at=p.confirmed_at,
                 rejection_note=p.rejection_note,
             )
@@ -355,40 +377,93 @@ def list_user_history(
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> list[HistoryItemResponse]:
-    expense_type = None if category == "all" else category
-    debts = list_user_debts(
-        db,
-        current_user=current_user,
-        status_filter=status_filter,
-        expense_type=expense_type,
-        date_from=date_from,
-        date_to=date_to,
-    )
+    stmt, _is_debtor, _is_creditor = _user_debts_base_query(current_user.id)
+    if category != "all":
+        stmt = stmt.where(Expense.expense_type == category)
+
+    stmt = stmt.options(joinedload(Debt.payments))
+    debts = list(db.execute(stmt).scalars().unique().all())
+    totals = _load_payment_totals(db, [d.id for d in debts])
 
     person_lower = person.strip().lower() if person and person.strip() else None
     history: list[HistoryItemResponse] = []
-    for item in debts:
+
+    for debt in debts:
+        confirmed_paid, pending_amount = totals.get(debt.id, (ZERO, ZERO))
+        item = _build_debt_item(
+            debt,
+            current_user=current_user,
+            confirmed_paid=confirmed_paid,
+            pending_amount=pending_amount,
+        )
+        if item is None:
+            continue
+
         if person_lower:
             names = f"{item.counterparty.display_name} {item.counterparty.current_display_name}".lower()
             if person_lower not in names:
                 continue
-        history.append(
-            HistoryItemResponse(
-                event_type="debt",
-                debt_id=item.id,
-                expense_id=item.expense_id,
-                expense_type=item.expense_type,
-                title=item.expense_title,
-                event_date=item.expense_date,
-                currency=item.currency,
-                direction=item.direction,
-                counterparty=item.counterparty,
-                original_amount=item.original_amount,
-                confirmed_paid=item.confirmed_paid,
-                pending_amount=item.pending_amount,
-                remaining_amount=item.remaining_amount,
-                status=item.status,
-                created_at=item.created_at,
-            )
+
+        # Debt event
+        debt_matches_status = status_filter is None or item.status == status_filter
+        debt_matches_dates = (date_from is None or item.expense_date >= date_from) and (
+            date_to is None or item.expense_date <= date_to
         )
+        if debt_matches_status and debt_matches_dates:
+            history.append(
+                HistoryItemResponse(
+                    event_type="debt",
+                    debt_id=item.id,
+                    expense_id=item.expense_id,
+                    expense_type=item.expense_type,
+                    title=item.expense_title,
+                    event_date=item.expense_date,
+                    currency=item.currency,
+                    direction=item.direction,
+                    counterparty=item.counterparty,
+                    original_amount=item.original_amount,
+                    confirmed_paid=item.confirmed_paid,
+                    pending_amount=item.pending_amount,
+                    remaining_amount=item.remaining_amount,
+                    status=item.status,
+                    created_at=item.created_at,
+                )
+            )
+
+        # Payment events on this debt
+        for payment in debt.payments:
+            payment_date = payment.created_at.date()
+            pay_matches_status = status_filter is None or payment.status == status_filter
+            pay_matches_dates = (date_from is None or payment_date >= date_from) and (
+                date_to is None or payment_date <= date_to
+            )
+            if not (pay_matches_status and pay_matches_dates):
+                continue
+
+            pay_amount = _quantize(payment.amount)
+            history.append(
+                HistoryItemResponse(
+                    event_type="payment",
+                    debt_id=item.id,
+                    expense_id=item.expense_id,
+                    payment_id=payment.id,
+                    expense_type=item.expense_type,
+                    title=f"Abono · {item.expense_title}",
+                    event_date=payment_date,
+                    currency=item.currency,
+                    direction=item.direction,
+                    counterparty=item.counterparty,
+                    original_amount=pay_amount,
+                    confirmed_paid=item.confirmed_paid,
+                    pending_amount=item.pending_amount,
+                    remaining_amount=item.remaining_amount,
+                    payment_method=payment.payment_method,
+                    note=payment.note,
+                    rejection_note=payment.rejection_note,
+                    status=payment.status,
+                    created_at=payment.created_at,
+                )
+            )
+
+    history.sort(key=lambda h: (h.event_date, h.created_at), reverse=True)
     return history
