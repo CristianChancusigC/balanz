@@ -1,1 +1,218 @@
 @import "tailwindcss";
+
+/*
+ * ============================================================================
+ * BALANZ — Paleta de colores centralizada (variables CSS)
+ * ============================================================================
+ * Para cambiar la paleta de colores de toda la aplicación, modifica únicamente
+ * las variables `--balanz-*` en `:root` (modo claro) y `:root[data-theme="dark"]`
+ * (modo oscuro). Todas las superficies, botones, bordes, textos e indicadores
+ * heredan estas variables automáticamente.
+ */
+:root {
+  color-scheme: light;
+
+  /* Color principal / marca (por defecto: esmeralda fintech) */
+  --balanz-brand-50: #ecfdf5;
+  --balanz-brand-100: #d1fae5;
+  --balanz-brand-200: #a7f3d0;
+  --balanz-brand-300: #6ee7b7;
+  --balanz-brand-400: #34d399;
+  --balanz-brand-500: #10b981;
+  --balanz-brand-600: #059669;
+  --balanz-brand-700: #047857;
+  --balanz-brand-800: #065f46;
+  --balanz-brand-900: #064e3b;
+  --balanz-brand-950: #022c22;
+
+  /* Superficies y neutros */
+  --balanz-bg: #fafaf9;
+  --balanz-surface: #ffffff;
+  --balanz-surface-muted: #f5f5f4;
+  --balanz-surface-elevated: #e7e5e4;
+  --balanz-border: #e7e5e4;
+  --balanz-border-strong: #d6d3d1;
+  --balanz-text-muted: #78716c;
+  --balanz-text-secondary: #57534e;
+  --balanz-text-body: #44403c;
+  --balanz-text-strong: #292524;
+  --balanz-text: #1c1917;
+
+  /* Estados semánticos: advertencia / pendientes */
+  --balanz-warning-50: #fffbeb;
+  --balanz-warning-100: #fef3c7;
+  --balanz-warning-200: #fde68a;
+  --balanz-warning-300: #fcd34d;
+  --balanz-warning-700: #b45309;
+  --balanz-warning-800: #92400e;
+  --balanz-warning-900: #78350f;
+  --balanz-warning-950: #451a03;
+
+  /* Estados semánticos: saldo en contra / alertas */
+  --balanz-danger-50: #fef2f2;
+  --balanz-danger-100: #fee2e2;
+  --balanz-danger-200: #fecaca;
+  --balanz-danger-700: #be123c;
+  --balanz-danger-800: #991b1b;
+  --balanz-danger-900: #7f1d1d;
+
+  /* Botones primarios y de peligro (texto siempre legible) */
+  --balanz-primary-bg: var(--balanz-brand-800);
+  --balanz-primary-hover: var(--balanz-brand-900);
+  --balanz-primary-text: #ffffff;
+  --balanz-danger-btn-bg: #be123c;
+  --balanz-danger-btn-hover: #9f1239;
+
+  /* Mapeo hacia tokens Tailwind v4 */
+  --color-emerald-50: var(--balanz-brand-50);
+  --color-emerald-100: var(--balanz-brand-100);
+  --color-emerald-200: var(--balanz-brand-200);
+  --color-emerald-300: var(--balanz-brand-300);
+  --color-emerald-400: var(--balanz-brand-400);
+  --color-emerald-500: var(--balanz-brand-500);
+  --color-emerald-600: var(--balanz-brand-600);
+  --color-emerald-700: var(--balanz-brand-700);
+  --color-emerald-800: var(--balanz-brand-800);
+  --color-emerald-900: var(--balanz-brand-900);
+  --color-emerald-950: var(--balanz-brand-950);
+
+  --color-stone-50: var(--balanz-bg);
+  --color-stone-100: var(--balanz-surface-muted);
+  --color-stone-200: var(--balanz-border);
+  --color-stone-300: var(--balanz-border-strong);
+  --color-stone-400: #a8a29e;
+  --color-stone-500: var(--balanz-text-muted);
+  --color-stone-600: var(--balanz-text-secondary);
+  --color-stone-700: var(--balanz-text-body);
+  --color-stone-800: var(--balanz-text-strong);
+  --color-stone-900: var(--balanz-text);
+
+  --color-amber-50: var(--balanz-warning-50);
+  --color-amber-100: var(--balanz-warning-100);
+  --color-amber-200: var(--balanz-warning-200);
+  --color-amber-300: var(--balanz-warning-300);
+  --color-amber-700: var(--balanz-warning-700);
+  --color-amber-800: var(--balanz-warning-800);
+  --color-amber-900: var(--balanz-warning-900);
+  --color-amber-950: var(--balanz-warning-950);
+
+  --color-rose-700: var(--balanz-danger-700);
+  --color-red-50: var(--balanz-danger-50);
+  --color-red-100: var(--balanz-danger-100);
+  --color-red-200: var(--balanz-danger-200);
+  --color-red-700: var(--balanz-danger-700);
+  --color-red-800: var(--balanz-danger-800);
+  --color-red-900: var(--balanz-danger-900);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Color principal adaptado a alto contraste en modo oscuro */
+  --balanz-brand-50: #0a261e;
+  --balanz-brand-100: #0f3a2e;
+  --balanz-brand-200: #145340;
+  --balanz-brand-300: #1f7a5e;
+  --balanz-brand-400: #34d399;
+  --balanz-brand-500: #34d399;
+  --balanz-brand-600: #10b981;
+  --balanz-brand-700: #34d399;
+  --balanz-brand-800: #059669;
+  --balanz-brand-900: #10b981;
+  --balanz-brand-950: #d1fae5;
+
+  /* Superficies oscuras limpias */
+  --balanz-bg: #0c100f;
+  --balanz-surface: #141a18;
+  --balanz-surface-muted: #1b2320;
+  --balanz-surface-elevated: #242e2a;
+  --balanz-border: #26312d;
+  --balanz-border-strong: #36453f;
+  --balanz-text-muted: #9ca8a3;
+  --balanz-text-secondary: #b7c2bd;
+  --balanz-text-body: #d5deda;
+  --balanz-text-strong: #e8eeec;
+  --balanz-text: #f4f7f6;
+
+  /* Estados semánticos oscuros */
+  --balanz-warning-50: #291e09;
+  --balanz-warning-100: #3a2a0b;
+  --balanz-warning-200: #573f10;
+  --balanz-warning-300: #7a5816;
+  --balanz-warning-700: #fbbf24;
+  --balanz-warning-800: #fcd34d;
+  --balanz-warning-900: #fde68a;
+  --balanz-warning-950: #fef3c7;
+
+  --balanz-danger-50: #2b1216;
+  --balanz-danger-100: #3d181e;
+  --balanz-danger-200: #5e242d;
+  --balanz-danger-700: #fb7185;
+  --balanz-danger-800: #fda4af;
+  --balanz-danger-900: #fecdd3;
+
+  --balanz-primary-bg: var(--balanz-brand-800);
+  --balanz-primary-hover: var(--balanz-brand-600);
+  --balanz-primary-text: #ffffff;
+  --balanz-danger-btn-bg: #be123c;
+  --balanz-danger-btn-hover: #9f1239;
+}
+
+body {
+  background-color: var(--balanz-bg);
+  color: var(--balanz-text);
+}
+
+/* Superficies blancas adaptadas al modo oscuro sin afectar texto blanco sobre botones */
+:root[data-theme="dark"] .bg-white {
+  background-color: var(--balanz-surface);
+}
+
+:root[data-theme="dark"] .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--balanz-surface) 95%, transparent);
+}
+
+@media (min-width: 768px) {
+  :root[data-theme="dark"] .md\:bg-white {
+    background-color: var(--balanz-surface);
+  }
+}
+
+/* Botones primarios en modo oscuro: heredan variables de marca con texto legible */
+:root[data-theme="dark"] .bg-emerald-800 {
+  background-color: var(--balanz-primary-bg);
+  color: var(--balanz-primary-text);
+}
+
+:root[data-theme="dark"] .bg-emerald-800:hover {
+  background-color: var(--balanz-primary-hover);
+}
+
+:root[data-theme="dark"] .bg-red-700 {
+  background-color: var(--balanz-danger-btn-bg);
+  color: var(--balanz-primary-text);
+}
+
+:root[data-theme="dark"] .bg-red-700:hover {
+  background-color: var(--balanz-danger-btn-hover);
+}
+
+/* Inputs, selects y textareas coherentes con la paleta */
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] textarea {
+  background-color: var(--balanz-surface-muted);
+  color: var(--balanz-text);
+  border-color: var(--balanz-border-strong);
+}
+
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder {
+  color: var(--balanz-text-muted);
+}
+
+/* Foco accesible global */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--balanz-brand-600);
+  outline-offset: 2px;
+}

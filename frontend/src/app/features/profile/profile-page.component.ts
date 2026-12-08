@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/services/auth.service';
+import { BalanzTheme, ThemeService } from '../../core/services/theme.service';
 
 @Component({
   selector: 'app-profile-page',
@@ -11,8 +12,8 @@ import { AuthService } from '../../core/services/auth.service';
   template: `
     <div class="space-y-6">
       <header>
-        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Cuenta personal</p>
-        <h1 class="mt-1 text-2xl font-bold tracking-tight text-stone-900">Perfil y seguridad</h1>
+        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Cuenta y preferencias</p>
+        <h1 class="mt-1 text-2xl font-bold tracking-tight text-stone-900">Perfil y configuraciones</h1>
       </header>
 
       @if (authService.user(); as user) {
@@ -34,6 +35,51 @@ import { AuthService } from '../../core/services/auth.service';
           </div>
         </section>
       }
+
+      <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-stone-900">Apariencia</h2>
+            <p class="mt-1 text-sm text-stone-600">
+              Elige entre modo claro o modo oscuro. Los colores se gestionan con variables CSS globales.
+            </p>
+          </div>
+
+          <div
+            class="inline-flex rounded-xl border border-stone-200 bg-stone-50 p-1 self-start"
+            role="group"
+            aria-label="Selector de tema"
+          >
+            <button
+              type="button"
+              (click)="setTheme('light')"
+              [attr.aria-pressed]="themeService.theme() === 'light'"
+              [class.bg-emerald-800]="themeService.theme() === 'light'"
+              [class.text-white]="themeService.theme() === 'light'"
+              class="inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 text-xs font-semibold text-stone-700 transition cursor-pointer"
+            >
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="4" />
+                <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" />
+              </svg>
+              Claro
+            </button>
+            <button
+              type="button"
+              (click)="setTheme('dark')"
+              [attr.aria-pressed]="themeService.theme() === 'dark'"
+              [class.bg-emerald-800]="themeService.theme() === 'dark'"
+              [class.text-white]="themeService.theme() === 'dark'"
+              class="inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 text-xs font-semibold text-stone-700 transition cursor-pointer"
+            >
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+              </svg>
+              Oscuro
+            </button>
+          </div>
+        </div>
+      </section>
 
       <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
         <h2 class="text-base font-semibold text-stone-900">Cambiar contraseña</h2>
@@ -133,8 +179,13 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class ProfilePageComponent {
   protected readonly authService = inject(AuthService);
+  protected readonly themeService = inject(ThemeService);
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+
+  protected setTheme(theme: BalanzTheme): void {
+    this.themeService.setTheme(theme);
+  }
 
   protected readonly savingPassword = signal(false);
   protected readonly loggingOut = signal(false);
