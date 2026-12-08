@@ -41,12 +41,35 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Conectado');
   });
 
-  it('should show error state when /api/health fails', async () => {
+  it('should show degraded state when FastAPI responds 503 due to database', async () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
 
     const req = httpMock.expectOne('/api/health');
-    req.flush({ status: 'degraded', database: 'error' }, { status: 503, statusText: 'Service Unavailable' });
+    req.flush(
+      {
+        status: 'degraded',
+        service: 'balanz',
+        environment: 'preview',
+        database: 'error',
+      },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('API activa · BD pendiente');
+    expect(compiled.textContent).toContain('preview');
+  });
+
+  it('should show disconnected state when /api/health is unreachable', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    const req = httpMock.expectOne('/api/health');
+    req.error(new ProgressEvent('error'));
 
     await fixture.whenStable();
     fixture.detectChanges();

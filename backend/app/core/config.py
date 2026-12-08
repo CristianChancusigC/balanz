@@ -36,6 +36,15 @@ class Settings(BaseSettings):
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
     vercel: str | None = None
+    vercel_env: Literal["development", "preview", "production"] | None = None
+
+    @property
+    def effective_env(self) -> str:
+        if self.app_env != "local":
+            return self.app_env
+        if self.vercel and self.vercel_env in {"preview", "production"}:
+            return self.vercel_env
+        return self.app_env
 
     @property
     def sqlalchemy_database_url(self) -> str:
@@ -47,7 +56,7 @@ class Settings(BaseSettings):
 
     @property
     def is_serverless(self) -> bool:
-        return bool(self.vercel) or self.app_env in {"preview", "production"}
+        return bool(self.vercel) or self.effective_env in {"preview", "production"}
 
 
 @lru_cache

@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
@@ -29,11 +30,29 @@ export class App implements OnInit {
         this.health.set(response);
         this.loading.set(false);
       },
-      error: () => {
-        this.health.set(null);
-        this.error.set('No se pudo conectar con /api/health.');
+      error: (err: unknown) => {
+        if (err instanceof HttpErrorResponse && this.isHealthResponse(err.error)) {
+          this.health.set(err.error);
+          this.error.set('La API FastAPI respondió, pero la base de datos no está disponible.');
+        } else {
+          this.health.set(null);
+          this.error.set('No se pudo conectar con /api/health.');
+        }
         this.loading.set(false);
       },
     });
+  }
+
+  private isHealthResponse(value: unknown): value is HealthResponse {
+    if (!value || typeof value !== 'object') {
+      return false;
+    }
+    const candidate = value as Record<string, unknown>;
+    return (
+      typeof candidate['service'] === 'string' &&
+      typeof candidate['environment'] === 'string' &&
+      (candidate['status'] === 'ok' || candidate['status'] === 'degraded') &&
+      (candidate['database'] === 'ok' || candidate['database'] === 'error')
+    );
   }
 }

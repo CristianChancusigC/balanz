@@ -15,9 +15,9 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=f"{settings.app_name} API",
         version="0.1.0",
-        docs_url="/api/docs" if settings.app_env != "production" else None,
+        docs_url="/api/docs" if settings.effective_env != "production" else None,
         redoc_url=None,
-        openapi_url="/api/openapi.json" if settings.app_env != "production" else None,
+        openapi_url="/api/openapi.json" if settings.effective_env != "production" else None,
     )
 
     @application.get("/api/health", tags=["health"])
@@ -30,7 +30,7 @@ def create_app() -> FastAPI:
                 content={
                     "status": "degraded",
                     "service": settings.app_name.lower(),
-                    "environment": settings.app_env,
+                    "environment": settings.effective_env,
                     "database": "error",
                 },
             )
@@ -41,7 +41,7 @@ def create_app() -> FastAPI:
                 content={
                     "status": "degraded",
                     "service": settings.app_name.lower(),
-                    "environment": settings.app_env,
+                    "environment": settings.effective_env,
                     "database": "error",
                 },
             )
@@ -51,7 +51,7 @@ def create_app() -> FastAPI:
             content={
                 "status": "ok",
                 "service": settings.app_name.lower(),
-                "environment": settings.app_env,
+                "environment": settings.effective_env,
                 "database": "ok",
             },
         )

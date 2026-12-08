@@ -21,12 +21,16 @@ Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos en
 
 ```text
 balanz/
-├── frontend/          # SPA Angular 21 + Tailwind CSS (Tarea 0.4)
-├── backend/           # API FastAPI + SQLAlchemy + Alembic (Tarea 0.3)
+├── api/               # Entrypoint Python para Vercel Functions (/api/*)
+├── frontend/          # SPA Angular 21 + Tailwind CSS + proxy.conf.json
+├── backend/           # API FastAPI + SQLAlchemy 2.x + Alembic + pytest
 ├── infra/
-│   └── docker/        # Docker Compose para PostgreSQL local (Tarea 0.2)
+│   └── docker/        # Docker Compose para PostgreSQL 16 local
 ├── docs/
 │   └── decisions/     # ADRs
+├── requirements.txt   # Dependencias de runtime para Vercel Python
+├── vercel.json        # Configuración same-origin (Angular + /api/*)
+├── .vercelignore
 ├── .env.example
 ├── .gitignore
 └── Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md
@@ -86,4 +90,4 @@ npm test -- --watch=false
 
 ## Estado actual
 
-- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1`, `Tarea 0.2`, `Tarea 0.3` y `Tarea 0.4` completadas).
+- **Fase 0 — Preparación y entorno local:** configuración completa (`Tareas 0.1` a `0.5` listas); pendiente únicamente validar el despliegue Preview real en Vercel Hobby para cerrar la Fase 0.
