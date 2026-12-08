@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.2  
+**Versión:** 1.3  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Fase 0 completada; Fase 1 implementada (pendiente validación en Neon + PR a `develop`)  
+**Estado:** Fases 0 y 1 completadas (Neon y Vercel conectados); Fase 2 en implementación  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -276,12 +276,13 @@ Permite revocación inmediata al cerrar sesión o desactivar una cuenta. Se crea
 #### `guests`
 Participantes sin cuenta.
 - `id UUID PRIMARY KEY`
-- `created_by UUID REFERENCES profiles(id)`
+- `created_by UUID NOT NULL REFERENCES profiles(id)`
 - `display_name TEXT NOT NULL`
-- `linked_user_id UUID NULL REFERENCES profiles(id)`
+- `linked_user_id UUID NULL REFERENCES profiles(id)` — índice único parcial (`WHERE linked_user_id IS NOT NULL`).
+- `linked_at TIMESTAMPTZ NULL`
 - `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`
 
-`linked_user_id` permite vincular al invitado con una cuenta posteriormente. Debe existir validación para evitar duplicidad/conflictos.
+`linked_user_id` permite vincular al invitado con una cuenta posteriormente. El índice único parcial evita asociar un mismo perfil a múltiples invitados.
 
 #### `groups` (opcional; no es requisito para crear una salida)
 Grupos permanentes reutilizables.
@@ -308,9 +309,11 @@ Registro de gasto individual o grupal.
 - `total_amount NUMERIC(12,2) NOT NULL CHECK (total_amount > 0)`
 - `currency CHAR(3) NOT NULL DEFAULT 'USD'`
 - `expense_date DATE NOT NULL`
-- `status TEXT NOT NULL DEFAULT 'draft'` — `draft`, `posted`, `cancelled`
+- `status TEXT NOT NULL DEFAULT 'posted'` — `draft`, `posted`, `cancelled`
+- `cancelled_by UUID NULL REFERENCES profiles(id)`
+- `cancelled_at TIMESTAMPTZ NULL`
 - `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`
-- `updated_at TIMESTAMPTZ`
+- `updated_at TIMESTAMPTZ NOT NULL DEFAULT now()`
 
 Una salida independiente no necesita `group_id`.
 
@@ -717,7 +720,7 @@ Referencias oficiales y límites sujetos a cambios:
 
 **Criterio de salida:** cumplido.
 
-### Fase 1 — Fundamentos y seguridad *(Implementada en `feat/phase-1-auth-foundation`)*
+### Fase 1 — Fundamentos y seguridad *(Completada, conectada a Neon Free y mergeada en `develop`)*
 - [x] Diseñar y crear migración incremental con Alembic (`0002_profiles_and_sessions`: `profiles` y `sessions`; tablas financieras reservadas para Fase 2).
 - [x] Crear perfiles, roles, administración de usuarios (`/api/admin/users`) y CLI bootstrap (`python -m app.cli create-admin`).
 - [x] Implementar hash de contraseñas (Argon2id) y autenticación en FastAPI (`identifier` = email o username normalizado).
@@ -727,7 +730,7 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Crear suite de pruebas automatizadas (`32` pruebas backend `pytest`, `5` pruebas frontend Vitest).
 - [x] Implementar layout responsive mobile-first, Login, Dashboard base, Perfil y Administración de usuarios en Angular 21.
 - [x] Configurar separación de entornos (`local`, `preview`, `production`) y documentar contratos API, seguridad y guía de conexión a Neon Free.
-- [ ] Conectar entorno remoto de Neon Free, correr pruebas de humo en Vercel y promover PR a `develop`.
+- [x] Conectar entorno remoto de Neon Free, validar despliegue en Vercel y promover PR a `develop`.
 
 ### Fase 2 — Gastos individuales
 - Registro de gasto.
@@ -783,18 +786,18 @@ Referencias oficiales y límites sujetos a cambios:
 
 ## 17. Decisiones técnicas y de negocio
 
-### 17.1 Decisiones confirmadas (Fase 0 y Fase 1)
-1. **Topología en Vercel:** enfoque **same-origin** (Angular + `/api/*` bajo el mismo dominio en Vercel). En local se usa `proxy.conf.json` en Angular para redirigir `/api/*` a FastAPI y mantener paridad con producción. Debe validarse con un despliegue mínimo antes de cerrar la Fase 0.
-2. **Estrategia de sesiones:** sesiones opacas persistidas en PostgreSQL (`sessions`, almacenando únicamente el hash del token y nunca el token en texto plano) + cookie `HttpOnly` (`Secure` en producción, `SameSite=Lax`).
+### 17.1 Decisiones confirmadas (Fases 0, 1 y 2)
+1. **Topología en Vercel:** enfoque **same-origin** (Angular + `/api/*` bajo el mismo dominio en Vercel). En local se usa `proxy.conf.json` en Angular para redirigir `/api/*` a FastAPI y mantener paridad con producción.
+2. **Estrategia de sesiones:** sesiones opacas persistidas en PostgreSQL (`sessions`, almacenando únicamente el hash SHA-256 del token y nunca el token en texto plano) + cookie `HttpOnly` (`Secure` en producción, `SameSite=Lax`).
 3. **Identificador de login:** campo único `identifier` que acepta `email` o `username`, normalizado en minúsculas y sin espacios en el backend.
-4. **Migraciones incrementales:** en Fase 1 se crean únicamente `profiles` y `sessions`; las tablas financieras (`guests`, `expenses`, `expense_participants`, `debts`, `payments`) se agregan en Fase 2 una vez confirmadas las decisiones pendientes de negocio.
+4. **Migraciones incrementales:** Fase 1 creó `profiles` y `sessions`; Fase 2 crea el núcleo financiero (`guests`, `expenses`, `expense_participants`, `debts`, `payments`) para calcular saldos reales desde el inicio.
 5. **Grupos permanentes:** pospuestos; las salidas independientes funcionan sin grupo.
+6. **Invitados — visibilidad y pagos (Fase 2/3):** los invitados son visibles y reutilizables por su creador y por administradores; las deudas aparecen en el balance e historial de la contraparte registrada y, al vincularse manualmente por un `admin` (`linked_user_id`), todo el historial previo pasa a la nueva cuenta. Mientras un invitado deudor no esté vinculado, el saldo permanece abierto o únicamente el acreedor registrado puede registrar/confirmar un abono externo con trazabilidad (`submitted_by = acreedor`).
+7. **Edición y cancelación de gastos publicados (Fase 2):** los gastos publicados no se editan ni borran físicamente; solo su creador (o un `admin`) puede cancelarlos lógicamente (`status = 'cancelled'`, cancelando su deuda asociada) siempre que no tengan abonos confirmados ni pendientes.
 
-### 17.2 Decisiones pendientes de confirmar (para Fase 2–4)
-1. **Invitados:** definir si un invitado puede tener deuda activa visible solo para el creador hasta que se vincule, y cómo se gestionan pagos fuera de la plataforma.
-2. **Reparto grupal:** definir comportamiento ante redondeos de centavos para que la suma de cuotas coincida exactamente con el total.
-3. **Pagos pendientes simultáneos:** decidir si se reserva temporalmente el monto de abonos pendientes para evitar que la suma de propuestas supere el saldo.
-4. **Edición/cancelación:** definir quién puede editar un gasto publicado y qué ocurre con deudas o pagos asociados. Recomendación: no editar movimientos con pagos; cancelar y crear corrección trazable.
+### 17.2 Decisiones pendientes de confirmar (para Fases 3–4)
+1. **Pagos pendientes simultáneos (Fase 3):** decidir si se reserva temporalmente el monto de abonos pendientes para evitar que la suma de propuestas supere el saldo.
+2. **Reparto grupal (Fase 4):** definir comportamiento ante redondeos de centavos para que la suma de cuotas coincida exactamente con el total.
 
 ## 18. Instrucciones para el agente de desarrollo
 
