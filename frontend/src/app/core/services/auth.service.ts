@@ -1,0 +1,80 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
+
+import {
+  ChangePasswordPayload,
+  LoginPayload,
+  MessageResponse,
+  UserProfile,
+} from '../models/user.model';
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly http = inject(HttpClient);
+
+  private readonly _user = signal<UserProfile | null>(null);
+  private readonly _hydrated = signal(false);
+  private hydrationRequest$: Observable<UserProfile | null> | null = null;
+
+  readonly user = this._user.asReadonly();
+  readonly hydrated = this._hydrated.asReadonly();
+  readonly isAuthenticated = computed(() => this._user() !== null);
+  readonly isAdmin = computed(() => this._user()?.role === 'admin');
+
+  ensureHydrated(): Observable<UserProfile | null> {
+    if (this._hydrated()) {
+      return of(this._user());
+    }
+    if (this.hydrationRequest$) {
+      return this.hydrationRequest$;
+    }
+
+    this.hydrationRequest$ = this.http.get<UserProfile>('/api/auth/me').pipe(
+      tap((profile) => {
+        this._user.set(profile);
+        this._hydrated.set(true);
+      }),
+      catchError(() => {
+        this._user.set(null);
+        this._hydrated.set(true);
+        return of(null);
+      }),
+      finalize(() => {
+        this.hydrationRequest$ = null;
+      }),
+      shareReplay(1),
+    );
+
+    return this.hydrationRequest$;
+  }
+
+  login(payload: LoginPayload): Observable<UserProfile> {
+    return this.http.post<UserProfile>('/api/auth/login', payload).pipe(
+      tap((profile) => {
+        this._user.set(profile);
+        this._hydrated.set(true);
+      }),
+    );
+  }
+
+  logout(): Observable<void> {
+    return this.http.post<MessageResponse>('/api/auth/logout', {}).pipe(
+      catchError(() => of({ detail: 'Sesión cerrada' })),
+      tap(() => {
+        this._user.set(null);
+        this._hydrated.set(true);
+      }),
+      map(() => void 0),
+    );
+  }
+
+  changePassword(payload: ChangePasswordPayload): Observable<MessageResponse> {
+    return this.http.post<MessageResponse>('/api/auth/change-password', payload);
+  }
+
+  clearSession(): void {
+    this._user.set(null);
+    this._hydrated.set(true);
+  }
+}
