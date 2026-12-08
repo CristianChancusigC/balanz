@@ -63,6 +63,9 @@ backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
 Set-Location backend
 .\.venv\Scripts\alembic.exe upgrade head
 
+# Crear el primer administrador (comando idempotente; solicita contraseña si no se pasa)
+.\.venv\Scripts\python.exe -m app.cli create-admin --email admin@balanz.local --username admin --display-name "Administrador"
+
 # Levantar servidor local Uvicorn
 .\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
 
@@ -91,4 +94,4 @@ npm test -- --watch=false
 ## Estado actual
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
-- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tareas 1.1` y `1.2` completadas: modelos/migración de `profiles` y `sessions`, más autenticación con Argon2id, sesiones opacas `HttpOnly`, CSRF same-origin y rate limiting).
+- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tareas 1.1` a `1.3` completadas: modelos/migraciones, autenticación Argon2id/sesiones `HttpOnly`, administración de usuarios y CLI bootstrap).
