@@ -94,4 +94,4 @@ npm test -- --watch=false
 ## Estado actual
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
-- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tareas 1.1` a `1.3` completadas: modelos/migraciones, autenticación Argon2id/sesiones `HttpOnly`, administración de usuarios y CLI bootstrap).
+- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tareas 1.1` a `1.4` completadas: backend auth/admin + CLI bootstrap + frontend Angular 21 responsive con Login, Dashboard, Perfil y Administración de usuarios).

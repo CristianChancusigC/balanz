@@ -1,0 +1,186 @@
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+
+import { AuthService } from '../../core/services/auth.service';
+
+@Component({
+  selector: 'app-shell',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  template: `
+    <div class="min-h-dvh bg-stone-50 text-stone-900 md:flex">
+      <!-- Sidebar escritorio -->
+      <aside
+        class="hidden md:flex md:w-64 md:flex-col md:border-r md:border-stone-200 md:bg-white md:px-4 md:py-6"
+      >
+        <div class="px-2">
+          <div class="flex items-center gap-2.5">
+            <span
+              class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-800 text-sm font-bold text-white"
+              aria-hidden="true"
+            >
+              B
+            </span>
+            <div>
+              <p class="text-lg font-bold tracking-tight text-stone-900 leading-none">Balanz</p>
+              <p class="mt-0.5 text-xs text-stone-500">Cuentas claras</p>
+            </div>
+          </div>
+        </div>
+
+        <nav class="mt-8 flex-1 space-y-1" aria-label="Navegación principal">
+          <a
+            routerLink="/dashboard"
+            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+          >
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
+            </svg>
+            Inicio
+          </a>
+
+          @if (authService.isAdmin()) {
+            <a
+              routerLink="/admin/users"
+              routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+              class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            >
+              <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm6 10v-2a4 4 0 0 0-3-3.87m-1-12a4 4 0 0 1 0 7.75" />
+              </svg>
+              Usuarios
+            </a>
+          }
+
+          <a
+            routerLink="/profile"
+            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+          >
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+            </svg>
+            Perfil
+          </a>
+        </nav>
+
+        @if (authService.user(); as user) {
+          <div class="mt-auto border-t border-stone-200 pt-4">
+            <div class="px-2">
+              <p class="truncate text-sm font-semibold text-stone-900">{{ user.display_name }}</p>
+              <p class="truncate text-xs text-stone-500">&#64;{{ user.username }}</p>
+            </div>
+            <button
+              type="button"
+              (click)="onLogout()"
+              [disabled]="loggingOut()"
+              class="mt-3 flex min-h-11 w-full items-center justify-center rounded-xl border border-stone-200 bg-stone-50 px-3 text-sm font-medium text-stone-700 transition hover:bg-stone-100 disabled:opacity-50 cursor-pointer"
+            >
+              {{ loggingOut() ? 'Saliendo…' : 'Cerrar sesión' }}
+            </button>
+          </div>
+        }
+      </aside>
+
+      <!-- Contenedor principal -->
+      <div class="flex min-h-dvh flex-1 flex-col">
+        <!-- Encabezado móvil -->
+        <header
+          class="sticky top-0 z-20 flex items-center justify-between border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden"
+        >
+          <div class="flex items-center gap-2">
+            <span
+              class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-800 text-xs font-bold text-white"
+              aria-hidden="true"
+            >
+              B
+            </span>
+            <span class="text-base font-bold tracking-tight text-stone-900">Balanz</span>
+          </div>
+
+          @if (authService.user(); as user) {
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium"
+              [class.bg-emerald-100]="user.role === 'admin'"
+              [class.text-emerald-900]="user.role === 'admin'"
+              [class.bg-stone-100]="user.role !== 'admin'"
+              [class.text-stone-700]="user.role !== 'admin'"
+            >
+              {{ user.role === 'admin' ? 'Admin' : 'Miembro' }}
+            </span>
+          }
+        </header>
+
+        <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-8">
+          <router-outlet />
+        </main>
+      </div>
+
+      <!-- Navegación inferior móvil -->
+      <nav
+        class="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur md:hidden"
+        aria-label="Navegación móvil"
+      >
+        <div
+          class="mx-auto grid max-w-md"
+          [class.grid-cols-3]="authService.isAdmin()"
+          [class.grid-cols-2]="!authService.isAdmin()"
+        >
+          <a
+            routerLink="/dashboard"
+            routerLinkActive="text-emerald-800 font-semibold"
+            class="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
+            </svg>
+            Inicio
+          </a>
+
+          @if (authService.isAdmin()) {
+            <a
+              routerLink="/admin/users"
+              routerLinkActive="text-emerald-800 font-semibold"
+              class="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+            >
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10a4 4 0 1 0-8 0 4 4 0 0 0 8 0Z" />
+              </svg>
+              Usuarios
+            </a>
+          }
+
+          <a
+            routerLink="/profile"
+            routerLinkActive="text-emerald-800 font-semibold"
+            class="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+            </svg>
+            Perfil
+          </a>
+        </div>
+      </nav>
+    </div>
+  `,
+})
+export class AppShellComponent {
+  protected readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  protected readonly loggingOut = signal(false);
+
+  protected onLogout(): void {
+    this.loggingOut.set(true);
+    this.authService.logout().subscribe({
+      next: () => {
+        this.loggingOut.set(false);
+        void this.router.navigate(['/login']);
+      },
+      error: () => {
+        this.loggingOut.set(false);
+        void this.router.navigate(['/login']);
+      },
+    });
+  }
+}
