@@ -23,6 +23,19 @@ class UserPublicResponse(BaseModel):
     created_at: datetime
 
 
+class UserDirectoryItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    username: str
+    display_name: str
+
+
+class UserDirectoryResponse(BaseModel):
+    items: list[UserDirectoryItem]
+    total: int
+
+
 class AdminUserListResponse(BaseModel):
     items: list[UserPublicResponse]
     total: int
