@@ -91,6 +91,16 @@ export interface DebtListResponse {
   total: number;
 }
 
+export interface PersonBalanceSummary {
+  person_key: string;
+  display_name: string;
+  is_guest_unlinked: boolean;
+  owed_to_me: string;
+  i_owe: string;
+  net_balance: string;
+  open_debts_count: number;
+}
+
 export interface DashboardResponse {
   currency: string;
   owed_to_me_total: string;
@@ -99,6 +109,43 @@ export interface DashboardResponse {
   pending_confirmations_count: number;
   open_debts_count: number;
   recent_debts: DebtItem[];
+  people_balances?: PersonBalanceSummary[];
+}
+
+export interface MonthlySpendingItem {
+  month: string;
+  personal_share: string;
+  paid_amount: string;
+  expenses_count: number;
+}
+
+export interface TopCounterpartyItem {
+  person_key: string;
+  display_name: string;
+  is_guest_unlinked: boolean;
+  interactions_count: number;
+  open_owed_to_me: string;
+  open_i_owe: string;
+}
+
+export interface PersonalStatsResponse {
+  currency: string;
+  date_from: string | null;
+  date_to: string | null;
+  owed_to_me_total: string;
+  i_owe_total: string;
+  net_balance: string;
+  confirmed_payments_received: string;
+  confirmed_payments_sent: string;
+  confirmed_payments_total: string;
+  pending_payments_count: number;
+  total_paid_amount: string;
+  total_personal_share: string;
+  group_outings_count: number;
+  individual_expenses_count: number;
+  monthly_spending: MonthlySpendingItem[];
+  top_counterparties: TopCounterpartyItem[];
+  people_balances: PersonBalanceSummary[];
 }
 
 export interface HistoryItem {
