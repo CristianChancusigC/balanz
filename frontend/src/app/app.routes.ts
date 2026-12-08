@@ -28,6 +28,27 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'expenses/new',
+        loadComponent: () =>
+          import('./features/expenses/new-expense-page.component').then(
+            (m) => m.NewExpensePageComponent,
+          ),
+      },
+      {
+        path: 'debts/:id',
+        loadComponent: () =>
+          import('./features/debts/debt-detail-page.component').then(
+            (m) => m.DebtDetailPageComponent,
+          ),
+      },
+      {
+        path: 'history',
+        loadComponent: () =>
+          import('./features/history/history-page.component').then(
+            (m) => m.HistoryPageComponent,
+          ),
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile-page.component').then(
