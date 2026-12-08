@@ -97,4 +97,5 @@ npm test -- --watch=false
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
 - **Fase 1 — Fundamentos y seguridad:** completada, conectada a Neon Free y mergeada en `develop`.
-- **Fase 2 — Gastos individuales:** implementación completada (`Tareas 2.1` a `2.5` listas en `feat/phase-2-individual-expenses`); lista para aplicar migración `0003` en Neon Free, validar en Vercel y abrir PR hacia `develop`.
+- **Fase 2 — Gastos individuales:** completada, validada en Vercel + Neon y mergeada en `develop`.
+- **Fase 3 — Pagos y doble confirmación:** en progreso (`Tarea 3.1` completada: API transaccional de abonos, doble confirmación, reserva de pendientes Opción A, abonos externos de invitados e historial con eventos de abonos).

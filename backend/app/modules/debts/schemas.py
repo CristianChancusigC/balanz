@@ -23,8 +23,10 @@ class PaymentSummaryResponse(BaseModel):
     note: str | None
     status: str
     submitted_by: UUID
+    submitted_by_name: str | None = None
     created_at: datetime
     confirmed_by: UUID | None
+    confirmed_by_name: str | None = None
     confirmed_at: datetime | None
     rejection_note: str | None
 
@@ -52,6 +54,9 @@ class DebtDetailResponse(DebtItemResponse):
     expense_description: str | None
     created_by: UUID
     cancelled_at: datetime | None
+    available_to_propose: Decimal
+    can_submit_payment: bool
+    is_guest_external_payment_mode: bool
     payments: list[PaymentSummaryResponse]
 
 
@@ -71,9 +76,10 @@ class DashboardResponse(BaseModel):
 
 
 class HistoryItemResponse(BaseModel):
-    event_type: Literal["debt"]
+    event_type: Literal["debt", "payment"]
     debt_id: UUID
     expense_id: UUID
+    payment_id: UUID | None = None
     expense_type: str
     title: str
     event_date: date
@@ -84,6 +90,9 @@ class HistoryItemResponse(BaseModel):
     confirmed_paid: Decimal
     pending_amount: Decimal
     remaining_amount: Decimal
+    payment_method: str | None = None
+    note: str | None = None
+    rejection_note: str | None = None
     status: str
     created_at: datetime
 
