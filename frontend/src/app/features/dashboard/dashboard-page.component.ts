@@ -10,6 +10,7 @@ import {
 } from '../../core/models/finance.model';
 import { AuthService } from '../../core/services/auth.service';
 import { FinanceService } from '../../core/services/finance.service';
+import { PrivacyService } from '../../core/services/privacy.service';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
 @Component({
@@ -28,15 +29,39 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
           </p>
         </div>
 
-        <a
-          routerLink="/expenses/new"
-          class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-900"
-        >
-          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" />
-          </svg>
-          Registrar gasto
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            (click)="privacyService.toggle()"
+            [attr.aria-pressed]="privacyService.hideBalances()"
+            [attr.aria-label]="privacyService.hideBalances() ? 'Mostrar montos' : 'Ocultar montos'"
+            [title]="privacyService.hideBalances() ? 'Mostrar montos' : 'Ocultar montos'"
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-3.5 text-xs font-semibold text-stone-700 shadow-xs transition hover:bg-stone-50 cursor-pointer"
+          >
+            @if (privacyService.hideBalances()) {
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a2 2 0 1 0 2.83 2.83M9.88 5.09A10.45 10.45 0 0 1 12 4.5c5.25 0 9.27 3.74 10.5 7.5a11.73 11.73 0 0 1-3.09 4.74M6.61 6.61A11.75 11.75 0 0 0 1.5 12c1.23 3.76 5.25 7.5 10.5 7.5 1.72 0 3.34-.4 4.78-1.1" />
+              </svg>
+              Mostrar saldos
+            } @else {
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M1.5 12C2.73 8.24 6.75 4.5 12 4.5s9.27 3.74 10.5 7.5c-1.23 3.76-5.25 7.5-10.5 7.5S2.73 15.76 1.5 12Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              Ocultar saldos
+            }
+          </button>
+
+          <a
+            routerLink="/expenses/new"
+            class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-900"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" />
+            </svg>
+            Registrar gasto
+          </a>
+        </div>
       </header>
 
       @if (feedback(); as msg) {
@@ -390,6 +415,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 })
 export class DashboardPageComponent implements OnInit {
   protected readonly authService = inject(AuthService);
+  protected readonly privacyService = inject(PrivacyService);
   private readonly financeService = inject(FinanceService);
 
   protected readonly loading = signal(true);
