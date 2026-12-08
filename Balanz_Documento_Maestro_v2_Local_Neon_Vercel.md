@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.1  
-**Fecha:** 7 de diciembre de 2026  
-**Estado:** Decisiones técnicas de Fase 0 y Fase 1 confirmadas  
+**Versión:** 1.2  
+**Fecha:** 8 de diciembre de 2026  
+**Estado:** Fase 0 completada; Fase 1 implementada (pendiente validación en Neon + PR a `develop`)  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -540,48 +540,39 @@ Nunca usar la base de datos de producción para pruebas destructivas.
 
 ```text
 balanz/
-├── .github/
-│   ├── workflows/
-│   │   ├── frontend.yml
-│   │   └── backend.yml
-│   └── instructions/
-│       ├── general.instructions.md
-│       ├── angular.instructions.md
-│       ├── fastapi.instructions.md
-│       └── database.instructions.md
+├── api/
+│   └── index.py                     # Entrypoint Python para Vercel Functions (/api/*)
 ├── docs/
-│   ├── product/
-│   │   ├── PRD.md
-│   │   └── roadmap.md
 │   ├── architecture/
-│   │   ├── data-model.md
 │   │   ├── api-contracts.md
 │   │   └── security.md
 │   └── decisions/
-│       └── ADR-001-stack.md
+│       └── ADR-001-stack-and-auth-foundation.md
 ├── frontend/
-│   ├── src/
-│   ├── public/
+│   ├── src/app/
+│   │   ├── core/                    # models, services, guards, interceptors
+│   │   ├── shared/layout/           # AppShell responsive mobile-first
+│   │   └── features/                # auth, dashboard, profile, admin (y futuras fases)
+│   ├── proxy.conf.json              # Proxy local /api/* -> FastAPI
 │   └── ...
 ├── backend/
 │   ├── app/
 │   │   ├── main.py
-│   │   ├── core/
-│   │   ├── modules/
-│   │   ├── db/
-│   │   └── ...
-│   ├── migrations/          # Alembic
+│   │   ├── cli.py                   # CLI bootstrap create-admin
+│   │   ├── core/                    # config, security (Argon2id), csrf
+│   │   ├── db/                      # base, session (NullPool serverless), models
+│   │   └── modules/                 # auth, users (y módulos de Fase 2+)
+│   ├── migrations/                  # Alembic
 │   ├── tests/
 │   ├── alembic.ini
-│   ├── pyproject.toml
-│   └── Dockerfile            # opcional para despliegue alternativo
+│   └── pyproject.toml
 ├── infra/
 │   ├── docker/
-│   │   └── docker-compose.yml
-│   ├── vercel/
-│   │   ├── frontend.json     # si se requiere configuración explícita
-│   │   └── backend.json      # si se requiere configuración explícita
-│   └── README.md
+│   │   └── docker-compose.yml       # PostgreSQL 16 local
+│   └── README.md                    # Guía local, Vercel Hobby y Neon Free
+├── requirements.txt                 # Dependencias de runtime para Vercel Python
+├── vercel.json                      # Configuración same-origin (Angular + /api/*)
+├── .vercelignore
 ├── .env.example
 ├── .gitignore
 └── README.md
@@ -715,34 +706,28 @@ Referencias oficiales y límites sujetos a cambios:
 
 ## 15. Plan de desarrollo sugerido
 
-### Fase 0 — Preparación y entorno local
-- Crear repositorio GitHub `balanz`.
-- Crear Angular 21 en `frontend/`.
-- Crear FastAPI en `backend/`.
-- Configurar Tailwind.
-- Configurar entorno Python y dependencias.
-- Crear `docker-compose.yml` para PostgreSQL local.
-- Configurar SQLAlchemy y Alembic.
-- Configurar variables de entorno locales y `.env.example`.
-- Levantar PostgreSQL, FastAPI con Uvicorn y Angular en local.
-- Crear un endpoint de salud (`/health`) y comprobar la conexión con PostgreSQL.
-- Validar que las migraciones Alembic se aplican y revierten en local.
-- Probar un despliegue mínimo de FastAPI en Vercel y un frontend vacío en Vercel.
-- Definir ramas y PRs.
+### Fase 0 — Preparación y entorno local *(Completada y mergeada en `develop`)*
+- [x] Crear repositorio GitHub `balanz` y ramas `main` / `develop`.
+- [x] Crear Angular 21 en `frontend/` con Tailwind CSS y `proxy.conf.json`.
+- [x] Crear FastAPI en `backend/` con SQLAlchemy 2.x, Alembic y `GET /api/health`.
+- [x] Crear `infra/docker/docker-compose.yml` para PostgreSQL 16 local.
+- [x] Configurar variables de entorno locales y `.env.example`.
+- [x] Validar migraciones Alembic (`upgrade`/`downgrade`) y conexión completa local.
+- [x] Validar despliegue mínimo same-origin de Angular + FastAPI en Vercel Hobby.
 
-**Criterio de salida:** la aplicación vacía funciona localmente con Angular + FastAPI + PostgreSQL Docker; además, se ha comprobado que el enfoque de despliegue elegido es viable antes de construir funcionalidades.
+**Criterio de salida:** cumplido.
 
-### Fase 1 — Fundamentos y seguridad
-- Diseñar y crear migraciones iniciales incrementales con Alembic (`profiles` y `sessions` en Fase 1; tablas financieras en Fase 2 tras cerrar decisiones pendientes de la sección 17).
-- Crear perfiles, roles y usuarios administrados (incluyendo comando CLI de bootstrap para el primer `admin`).
-- Implementar hash de contraseñas (Argon2id) y autenticación en FastAPI (`identifier` = email o username normalizado).
-- Implementar sesiones opacas en PostgreSQL (solo hash del token), cookie `HttpOnly`/`SameSite=Lax`, login y logout.
-- Crear dependencias para autenticación y autorización.
-- Definir políticas de seguridad y protección CSRF acordes al esquema same-origin con cookies.
-- Crear pruebas de acceso autorizado/no autorizado.
-- Implementar layout responsive y pantallas de login.
-- Configurar variables de entorno separadas para local, preview y producción.
-- Conectar un entorno remoto de Neon cuando las pruebas locales estén aprobadas.
+### Fase 1 — Fundamentos y seguridad *(Implementada en `feat/phase-1-auth-foundation`)*
+- [x] Diseñar y crear migración incremental con Alembic (`0002_profiles_and_sessions`: `profiles` y `sessions`; tablas financieras reservadas para Fase 2).
+- [x] Crear perfiles, roles, administración de usuarios (`/api/admin/users`) y CLI bootstrap (`python -m app.cli create-admin`).
+- [x] Implementar hash de contraseñas (Argon2id) y autenticación en FastAPI (`identifier` = email o username normalizado).
+- [x] Implementar sesiones opacas en PostgreSQL (solo hash SHA-256), cookie `HttpOnly`/`SameSite=Lax`, login, logout y cambio de contraseña.
+- [x] Crear dependencias `get_current_session`, `get_current_user` y `require_admin`.
+- [x] Implementar protección CSRF same-origin (`Sec-Fetch-Site`, `Origin`, `Referer`) y rate limiting en login.
+- [x] Crear suite de pruebas automatizadas (`32` pruebas backend `pytest`, `5` pruebas frontend Vitest).
+- [x] Implementar layout responsive mobile-first, Login, Dashboard base, Perfil y Administración de usuarios en Angular 21.
+- [x] Configurar separación de entornos (`local`, `preview`, `production`) y documentar contratos API, seguridad y guía de conexión a Neon Free.
+- [ ] Conectar entorno remoto de Neon Free, correr pruebas de humo en Vercel y promover PR a `develop`.
 
 ### Fase 2 — Gastos individuales
 - Registro de gasto.
