@@ -7,8 +7,10 @@ Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos en
 ## Documentación principal
 
 - Documento maestro del proyecto: [Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md](./Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md)
+- Contratos de API (Fase 1): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
+- Arquitectura de seguridad: [docs/architecture/security.md](./docs/architecture/security.md)
 - Registro de decisiones arquitectónicas: [docs/decisions/ADR-001-stack-and-auth-foundation.md](./docs/decisions/ADR-001-stack-and-auth-foundation.md)
-- Infraestructura local y despliegue: [infra/README.md](./infra/README.md)
+- Infraestructura local, Vercel Hobby y Neon Free: [infra/README.md](./infra/README.md)
 
 ## Stack tecnológico (costo USD 0 en MVP)
 
@@ -94,4 +96,4 @@ npm test -- --watch=false
 ## Estado actual
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
-- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tareas 1.1` a `1.4` completadas: backend auth/admin + CLI bootstrap + frontend Angular 21 responsive con Login, Dashboard, Perfil y Administración de usuarios).
+- **Fase 1 — Fundamentos y seguridad:** implementación completada (`Tareas 1.1` a `1.6` listas en `feat/phase-1-auth-foundation`); lista para conectar Neon Free, validar en Vercel y abrir PR hacia `develop`.
