@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import check_database_connection, get_db
+from app.modules.auth.router import router as auth_router
 
 
 def create_app() -> FastAPI:
@@ -19,6 +20,8 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json" if settings.effective_env != "production" else None,
     )
+
+    application.include_router(auth_router)
 
     @application.get("/api/health", tags=["health"])
     def healthcheck(db: Annotated[Session, Depends(get_db)]) -> JSONResponse:
