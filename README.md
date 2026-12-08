@@ -91,4 +91,4 @@ npm test -- --watch=false
 ## Estado actual
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
-- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tarea 1.1` completada: modelos y migración incremental de `profiles` y `sessions`).
+- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tareas 1.1` y `1.2` completadas: modelos/migración de `profiles` y `sessions`, más autenticación con Argon2id, sesiones opacas `HttpOnly`, CSRF same-origin y rate limiting).

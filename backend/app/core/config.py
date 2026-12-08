@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     def is_serverless(self) -> bool:
         return bool(self.vercel) or self.effective_env in {"preview", "production"}
 
+    @property
+    def cookie_secure_effective(self) -> bool:
+        return self.cookie_secure or self.effective_env in {"preview", "production"}
+
 
 @lru_cache
 def get_settings() -> Settings:
