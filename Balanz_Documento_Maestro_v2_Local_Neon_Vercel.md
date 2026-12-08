@@ -761,9 +761,9 @@ Referencias oficiales y límites sujetos a cambios:
 ### Fase 5 — Estadísticas y pulido *(Implementada en `feat/phase-5-stats-and-polish`, lista para PR a `develop`)*
 - [x] Estadísticas personales (`GET /api/stats` y vista `/stats`): distinción entre monto pagado (`total_paid_amount`) y gasto personal real (`total_personal_share`), abonos confirmados del período, conteo de salidas grupales e individuales, gasto mensual y personas con más interacciones, con filtros de período.
 - [x] Dashboard ampliado (`people_balances` en `/api/dashboard`) y filtro **Quién me debe / A quién debo** (`direction=owed_to_me | i_owe` en `/api/history`), permitiendo ver rápidamente por persona cuánto te deben y cuánto debes.
-- [x] Sistema centralizado de variables CSS de paleta de colores (`--balanz-*` en `frontend/src/styles.css`) y selector de **Modo claro / Modo oscuro** desde Perfil y configuraciones (`/profile`).
+- [x] Sistema centralizado de variables CSS de paleta de colores (`--balanz-*` en `frontend/src/styles.css`), selector de **Modo claro / Modo oscuro** y modo de **Privacidad de saldos** (icono de ojo estilo bancario que enmascara montos como `USD ****.**`) desde Inicio, Estadísticas y Perfil y configuraciones (`/profile`).
 - [x] Mejora UX en salidas grupales (`/expenses/new`): ingreso del **valor total de la factura** con modalidad **Pagó una persona** (asignación automática del total) o **Pagaron por partes** (con indicador en vivo de faltante y botón rápido **Asignar restante**).
-- [x] Pulido responsive, accesibilidad (`aria-pressed`, `role="group"`, foco visible global), revisión de seguridad (`docs/architecture/security.md`) y pruebas automatizadas (`55` backend `pytest` + `17` frontend Vitest).
+- [x] Pulido responsive, accesibilidad (`aria-pressed`, `role="group"`, foco visible global), revisión de seguridad (`docs/architecture/security.md`) y pruebas automatizadas (`55` backend `pytest` + `19` frontend Vitest).
 - [ ] Validación en Vercel Preview y promoción por PR a `develop`.
 
 ### Fase 6 — V1.1

@@ -1,10 +1,22 @@
-import { Pipe, PipeTransform } from '@angular/core';
+import { Pipe, PipeTransform, inject } from '@angular/core';
+
+import { PrivacyService } from '../../core/services/privacy.service';
 
 @Pipe({
   name: 'money',
+  pure: false,
 })
 export class MoneyPipe implements PipeTransform {
-  transform(value: string | number | null | undefined, currency = 'USD'): string {
+  private readonly privacy = inject(PrivacyService, { optional: true });
+
+  transform(
+    value: string | number | null | undefined,
+    currency = 'USD',
+    maskable = true,
+  ): string {
+    if (maskable && this.privacy?.hideBalances()) {
+      return `${currency} ****.**`;
+    }
     if (value === null || value === undefined || value === '') {
       return `${currency} 0.00`;
     }
