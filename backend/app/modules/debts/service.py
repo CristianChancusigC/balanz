@@ -13,9 +13,13 @@ from app.modules.debts.schemas import (
     DebtDetailResponse,
     DebtItemResponse,
     HistoryItemResponse,
+    MonthlySpendingItem,
     PaymentSummaryResponse,
+    PersonalStatsResponse,
+    PersonBalanceSummary,
+    TopCounterpartyItem,
 )
-from app.modules.expenses.models import Expense, ExpenseParticipant, ExpenseStatus
+from app.modules.expenses.models import Expense, ExpenseParticipant, ExpenseStatus, ExpenseType
 from app.modules.guests.models import Guest
 from app.modules.payments.models import Payment, PaymentStatus
 from app.modules.users.models import Profile, UserRole
@@ -319,6 +323,53 @@ def get_user_debt_detail(
     )
 
 
+def _counterparty_person_key(counterparty: CounterpartySummary) -> str:
+    if counterparty.user_id is not None:
+        return f"user:{counterparty.user_id}"
+    if counterparty.guest_id is not None:
+        return f"guest:{counterparty.guest_id}"
+    return f"participant:{counterparty.participant_id}"
+
+
+def _build_people_balances(all_debts: list[DebtItemResponse]) -> list[PersonBalanceSummary]:
+    grouped: dict[str, dict] = {}
+    for item in all_debts:
+        if item.status != DebtStatus.OPEN.value or item.remaining_amount <= ZERO:
+            continue
+        key = _counterparty_person_key(item.counterparty)
+        entry = grouped.get(key)
+        if entry is None:
+            entry = {
+                "person_key": key,
+                "display_name": item.counterparty.current_display_name,
+                "is_guest_unlinked": item.counterparty.is_guest_unlinked,
+                "owed_to_me": ZERO,
+                "i_owe": ZERO,
+                "open_debts_count": 0,
+            }
+            grouped[key] = entry
+        if item.direction == "owed_to_me":
+            entry["owed_to_me"] += item.remaining_amount
+        else:
+            entry["i_owe"] += item.remaining_amount
+        entry["open_debts_count"] += 1
+
+    summaries = [
+        PersonBalanceSummary(
+            person_key=entry["person_key"],
+            display_name=entry["display_name"],
+            is_guest_unlinked=entry["is_guest_unlinked"],
+            owed_to_me=_quantize(entry["owed_to_me"]),
+            i_owe=_quantize(entry["i_owe"]),
+            net_balance=_quantize(entry["owed_to_me"] - entry["i_owe"]),
+            open_debts_count=entry["open_debts_count"],
+        )
+        for entry in grouped.values()
+    ]
+    summaries.sort(key=lambda p: (abs(p.net_balance), p.owed_to_me + p.i_owe), reverse=True)
+    return summaries
+
+
 def get_user_dashboard(db: Session, *, current_user: Profile) -> DashboardResponse:
     all_debts = list_user_debts(db, current_user=current_user)
 
@@ -364,6 +415,7 @@ def get_user_dashboard(db: Session, *, current_user: Profile) -> DashboardRespon
         pending_confirmations_count=int(pending_confirmations),
         open_debts_count=open_count,
         recent_debts=all_debts[:5],
+        people_balances=_build_people_balances(all_debts),
     )
 
 
@@ -372,14 +424,19 @@ def list_user_history(
     *,
     current_user: Profile,
     category: Literal["all", "individual", "group"] = "all",
+    direction: Literal["owed_to_me", "i_owe"] | None = None,
     status_filter: str | None = None,
     person: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> list[HistoryItemResponse]:
-    stmt, _is_debtor, _is_creditor = _user_debts_base_query(current_user.id)
+    stmt, is_debtor, is_creditor = _user_debts_base_query(current_user.id)
     if category != "all":
         stmt = stmt.where(Expense.expense_type == category)
+    if direction == "owed_to_me":
+        stmt = stmt.where(is_creditor)
+    elif direction == "i_owe":
+        stmt = stmt.where(is_debtor)
 
     stmt = stmt.options(joinedload(Debt.payments))
     debts = list(db.execute(stmt).scalars().unique().all())
@@ -467,3 +524,190 @@ def list_user_history(
 
     history.sort(key=lambda h: (h.event_date, h.created_at), reverse=True)
     return history
+
+
+def get_user_stats(
+    db: Session,
+    *,
+    current_user: Profile,
+    date_from: date | None = None,
+    date_to: date | None = None,
+) -> PersonalStatsResponse:
+    all_debts = list_user_debts(db, current_user=current_user)
+    people_balances = _build_people_balances(all_debts)
+    balance_by_key = {p.person_key: p for p in people_balances}
+
+    owed_to_me = _quantize(
+        sum((d.remaining_amount for d in all_debts if d.status == DebtStatus.OPEN.value and d.direction == "owed_to_me"), ZERO)
+    )
+    i_owe = _quantize(
+        sum((d.remaining_amount for d in all_debts if d.status == DebtStatus.OPEN.value and d.direction == "i_owe"), ZERO)
+    )
+
+    # Load all posted expenses where current_user participates (directly or via linked guest)
+    linked_guest_ids = select(Guest.id).where(Guest.linked_user_id == current_user.id)
+    my_ep_stmt = (
+        select(Expense)
+        .join(ExpenseParticipant, ExpenseParticipant.expense_id == Expense.id)
+        .where(
+            Expense.status == ExpenseStatus.POSTED.value,
+            or_(
+                ExpenseParticipant.user_id == current_user.id,
+                ExpenseParticipant.guest_id.in_(linked_guest_ids),
+            ),
+        )
+        .options(
+            joinedload(Expense.participants).joinedload(ExpenseParticipant.user),
+            joinedload(Expense.participants)
+            .joinedload(ExpenseParticipant.guest)
+            .joinedload(Guest.linked_user),
+        )
+        .order_by(Expense.expense_date.asc(), Expense.created_at.asc())
+    )
+    if date_from is not None:
+        my_ep_stmt = my_ep_stmt.where(Expense.expense_date >= date_from)
+    if date_to is not None:
+        my_ep_stmt = my_ep_stmt.where(Expense.expense_date <= date_to)
+
+    posted_expenses = list(db.execute(my_ep_stmt).scalars().unique().all())
+
+    total_paid = ZERO
+    total_share = ZERO
+    group_count = 0
+    individual_count = 0
+    monthly_map: dict[str, dict] = {}
+    interactions: dict[str, dict] = {}
+
+    for expense in posted_expenses:
+        my_participant = next(
+            (ep for ep in expense.participants if effective_user_id(ep) == current_user.id),
+            None,
+        )
+        if my_participant is None:
+            continue
+
+        paid = _quantize(my_participant.paid_amount)
+        share = _quantize(my_participant.share_amount)
+        total_paid += paid
+        total_share += share
+
+        if expense.expense_type == ExpenseType.GROUP.value:
+            group_count += 1
+        else:
+            individual_count += 1
+
+        month_key = expense.expense_date.strftime("%Y-%m")
+        m_bucket = monthly_map.get(month_key)
+        if m_bucket is None:
+            m_bucket = {"personal_share": ZERO, "paid_amount": ZERO, "expenses_count": 0}
+            monthly_map[month_key] = m_bucket
+        m_bucket["personal_share"] += share
+        m_bucket["paid_amount"] += paid
+        m_bucket["expenses_count"] += 1
+
+        seen_in_expense: set[str] = set()
+        for other in expense.participants:
+            if other.id == my_participant.id or effective_user_id(other) == current_user.id:
+                continue
+            cp = _build_counterparty(other)
+            pkey = _counterparty_person_key(cp)
+            if pkey in seen_in_expense:
+                continue
+            seen_in_expense.add(pkey)
+            entry = interactions.get(pkey)
+            if entry is None:
+                entry = {
+                    "person_key": pkey,
+                    "display_name": cp.current_display_name,
+                    "is_guest_unlinked": cp.is_guest_unlinked,
+                    "interactions_count": 0,
+                }
+                interactions[pkey] = entry
+            entry["interactions_count"] += 1
+
+    # Confirmed & pending payments involving current_user in period
+    debts_stmt, _is_debtor, _is_creditor = _user_debts_base_query(current_user.id)
+    debts_stmt = debts_stmt.options(joinedload(Debt.payments))
+    debts_with_payments = list(db.execute(debts_stmt).scalars().unique().all())
+
+    confirmed_received = ZERO
+    confirmed_sent = ZERO
+    pending_payments_count = 0
+
+    for debt in debts_with_payments:
+        creditor_uid = effective_user_id(debt.creditor_participant)
+        debtor_uid = effective_user_id(debt.debtor_participant)
+        is_my_credit = creditor_uid == current_user.id
+        is_my_debt = debtor_uid == current_user.id
+        if not (is_my_credit or is_my_debt):
+            continue
+
+        for payment in debt.payments:
+            if payment.status == PaymentStatus.PENDING.value and debt.status == DebtStatus.OPEN.value:
+                pending_payments_count += 1
+            elif payment.status == PaymentStatus.CONFIRMED.value:
+                effective_dt = (payment.confirmed_at or payment.created_at).date()
+                if date_from is not None and effective_dt < date_from:
+                    continue
+                if date_to is not None and effective_dt > date_to:
+                    continue
+                amt = _quantize(payment.amount)
+                if is_my_credit:
+                    confirmed_received += amt
+                else:
+                    confirmed_sent += amt
+
+    monthly_spending = [
+        MonthlySpendingItem(
+            month=month,
+            personal_share=_quantize(bucket["personal_share"]),
+            paid_amount=_quantize(bucket["paid_amount"]),
+            expenses_count=bucket["expenses_count"],
+        )
+        for month, bucket in sorted(monthly_map.items())
+    ]
+
+    top_counterparties = [
+        TopCounterpartyItem(
+            person_key=entry["person_key"],
+            display_name=entry["display_name"],
+            is_guest_unlinked=entry["is_guest_unlinked"],
+            interactions_count=entry["interactions_count"],
+            open_owed_to_me=(
+                balance_by_key[entry["person_key"]].owed_to_me
+                if entry["person_key"] in balance_by_key
+                else ZERO
+            ),
+            open_i_owe=(
+                balance_by_key[entry["person_key"]].i_owe
+                if entry["person_key"] in balance_by_key
+                else ZERO
+            ),
+        )
+        for entry in sorted(
+            interactions.values(),
+            key=lambda x: (-x["interactions_count"], x["display_name"].lower()),
+        )[:10]
+    ]
+
+    confirmed_received = _quantize(confirmed_received)
+    confirmed_sent = _quantize(confirmed_sent)
+    return PersonalStatsResponse(
+        currency="USD",
+        date_from=date_from,
+        date_to=date_to,
+        owed_to_me_total=owed_to_me,
+        i_owe_total=i_owe,
+        net_balance=_quantize(owed_to_me - i_owe),
+        confirmed_payments_received=confirmed_received,
+        confirmed_payments_sent=confirmed_sent,
+        confirmed_payments_total=_quantize(confirmed_received + confirmed_sent),
+        pending_payments_count=pending_payments_count,
+        total_paid_amount=_quantize(total_paid),
+        total_personal_share=_quantize(total_share),
+        group_outings_count=group_count,
+        individual_expenses_count=individual_count,
+        monthly_spending=monthly_spending,
+        top_counterparties=top_counterparties,
+        people_balances=people_balances,
+    )

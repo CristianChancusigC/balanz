@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.session import check_database_connection, get_db
 from app.modules.auth.router import router as auth_router
-from app.modules.debts.router import dashboard_router, debts_router, history_router
+from app.modules.debts.router import dashboard_router, debts_router, history_router, stats_router
 from app.modules.expenses.router import router as expenses_router
 from app.modules.guests.router import admin_router as admin_guests_router
 from app.modules.guests.router import router as guests_router
@@ -39,6 +39,7 @@ def create_app() -> FastAPI:
     application.include_router(payments_router)
     application.include_router(dashboard_router)
     application.include_router(history_router)
+    application.include_router(stats_router)
 
     @application.get("/api/health", tags=["health"])
     def healthcheck(db: Annotated[Session, Depends(get_db)]) -> JSONResponse:
