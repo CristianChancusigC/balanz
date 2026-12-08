@@ -2,8 +2,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
+import { GuestItem } from '../../core/models/finance.model';
 import { UserProfile, UserRole } from '../../core/models/user.model';
 import { AuthService } from '../../core/services/auth.service';
+import { FinanceService } from '../../core/services/finance.service';
 import { AdminUsersService } from './admin-users.service';
 
 @Component({
@@ -14,20 +16,44 @@ import { AdminUsersService } from './admin-users.service';
       <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Administración</p>
-          <h1 class="mt-1 text-2xl font-bold tracking-tight text-stone-900">Usuarios</h1>
+          <h1 class="mt-1 text-2xl font-bold tracking-tight text-stone-900">Usuarios e invitados</h1>
           <p class="mt-0.5 text-sm text-stone-600">
-            Crea cuentas privadas, activa o desactiva accesos y restablece contraseñas.
+            Gestiona cuentas privadas y vincula invitados existentes cuando reciban su cuenta.
           </p>
         </div>
 
+        @if (activeTab() === 'users') {
+          <button
+            type="button"
+            (click)="toggleCreateForm()"
+            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white transition hover:bg-emerald-900 cursor-pointer"
+          >
+            {{ showCreateForm() ? 'Cerrar formulario' : 'Nuevo usuario' }}
+          </button>
+        }
+      </header>
+
+      <!-- Tabs -->
+      <div class="inline-flex gap-1 rounded-xl border border-stone-200 bg-white p-1">
         <button
           type="button"
-          (click)="toggleCreateForm()"
-          class="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white transition hover:bg-emerald-900 cursor-pointer"
+          (click)="switchTab('users')"
+          [class.bg-emerald-800]="activeTab() === 'users'"
+          [class.text-white]="activeTab() === 'users'"
+          class="min-h-9 rounded-lg px-4 text-xs font-semibold text-stone-700 transition cursor-pointer"
         >
-          {{ showCreateForm() ? 'Cerrar formulario' : 'Nuevo usuario' }}
+          Cuentas
         </button>
-      </header>
+        <button
+          type="button"
+          (click)="switchTab('guests')"
+          [class.bg-emerald-800]="activeTab() === 'guests'"
+          [class.text-white]="activeTab() === 'guests'"
+          class="min-h-9 rounded-lg px-4 text-xs font-semibold text-stone-700 transition cursor-pointer"
+        >
+          Invitados ({{ guests().length }})
+        </button>
+      </div>
 
       @if (feedback(); as message) {
         <div
@@ -47,246 +73,334 @@ import { AdminUsersService } from './admin-users.service';
         </div>
       }
 
-      @if (showCreateForm()) {
-        <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
-          <h2 class="text-base font-semibold text-stone-900">Crear cuenta</h2>
+      @if (activeTab() === 'users') {
+        @if (showCreateForm()) {
+          <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
+            <h2 class="text-base font-semibold text-stone-900">Crear cuenta</h2>
 
-          <form
-            [formGroup]="createForm"
-            (ngSubmit)="onCreateUser()"
-            class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
-            novalidate
-          >
-            <div>
-              <label for="display_name" class="block text-sm font-medium text-stone-700">Nombre visible</label>
-              <input
-                id="display_name"
-                type="text"
-                formControlName="display_name"
-                placeholder="Ej. David Pérez"
-                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-              />
-            </div>
+            <form
+              [formGroup]="createForm"
+              (ngSubmit)="onCreateUser()"
+              class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
+              novalidate
+            >
+              <div>
+                <label for="display_name" class="block text-sm font-medium text-stone-700">Nombre visible</label>
+                <input
+                  id="display_name"
+                  type="text"
+                  formControlName="display_name"
+                  placeholder="Ej. David Pérez"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
 
-            <div>
-              <label for="username" class="block text-sm font-medium text-stone-700">Usuario</label>
-              <input
-                id="username"
-                type="text"
-                formControlName="username"
-                autocapitalize="none"
-                placeholder="david.perez"
-                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-              />
-            </div>
+              <div>
+                <label for="username" class="block text-sm font-medium text-stone-700">Usuario</label>
+                <input
+                  id="username"
+                  type="text"
+                  formControlName="username"
+                  autocapitalize="none"
+                  placeholder="david.perez"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
 
-            <div>
-              <label for="email" class="block text-sm font-medium text-stone-700">Correo electrónico</label>
-              <input
-                id="email"
-                type="email"
-                formControlName="email"
-                autocapitalize="none"
-                placeholder="david@correo.com"
-                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-              />
-            </div>
+              <div>
+                <label for="email" class="block text-sm font-medium text-stone-700">Correo electrónico</label>
+                <input
+                  id="email"
+                  type="email"
+                  formControlName="email"
+                  autocapitalize="none"
+                  placeholder="david@correo.com"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
 
-            <div>
-              <label for="password" class="block text-sm font-medium text-stone-700">
-                Contraseña temporal (mín. 8)
-              </label>
-              <input
-                id="password"
-                type="password"
-                formControlName="password"
-                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-              />
-            </div>
+              <div>
+                <label for="password" class="block text-sm font-medium text-stone-700">
+                  Contraseña temporal (mín. 8)
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  formControlName="password"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
 
-            <div>
-              <label for="role" class="block text-sm font-medium text-stone-700">Rol</label>
-              <select
-                id="role"
-                formControlName="role"
-                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-              >
-                <option value="member">Miembro</option>
-                <option value="admin">Administrador</option>
-              </select>
-            </div>
+              <div>
+                <label for="role" class="block text-sm font-medium text-stone-700">Rol</label>
+                <select
+                  id="role"
+                  formControlName="role"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                >
+                  <option value="member">Miembro</option>
+                  <option value="admin">Administrador</option>
+                </select>
+              </div>
 
-            <div class="flex items-end">
-              <button
-                type="submit"
-                [disabled]="creating()"
-                class="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 sm:w-auto cursor-pointer"
-              >
-                {{ creating() ? 'Creando…' : 'Guardar usuario' }}
-              </button>
-            </div>
-          </form>
+              <div class="flex items-end">
+                <button
+                  type="submit"
+                  [disabled]="creating()"
+                  class="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 sm:w-auto cursor-pointer"
+                >
+                  {{ creating() ? 'Creando…' : 'Guardar usuario' }}
+                </button>
+              </div>
+            </form>
+          </section>
+        }
+
+        <!-- Filtros de cuentas -->
+        <section class="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <input
+            type="search"
+            [value]="searchTerm()"
+            (input)="onSearchInput($event)"
+            placeholder="Buscar por nombre, usuario o correo…"
+            aria-label="Buscar usuarios"
+            class="block min-h-11 flex-1 rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+          />
+
+          <div class="flex gap-1.5 rounded-xl border border-stone-200 bg-white p-1">
+            <button
+              type="button"
+              (click)="setStatusFilter('all')"
+              [class.bg-emerald-800]="statusFilter() === 'all'"
+              [class.text-white]="statusFilter() === 'all'"
+              class="min-h-9 rounded-lg px-3 text-xs font-medium text-stone-700 transition cursor-pointer"
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              (click)="setStatusFilter('active')"
+              [class.bg-emerald-800]="statusFilter() === 'active'"
+              [class.text-white]="statusFilter() === 'active'"
+              class="min-h-9 rounded-lg px-3 text-xs font-medium text-stone-700 transition cursor-pointer"
+            >
+              Activos
+            </button>
+            <button
+              type="button"
+              (click)="setStatusFilter('inactive')"
+              [class.bg-emerald-800]="statusFilter() === 'inactive'"
+              [class.text-white]="statusFilter() === 'inactive'"
+              class="min-h-9 rounded-lg px-3 text-xs font-medium text-stone-700 transition cursor-pointer"
+            >
+              Inactivos
+            </button>
+          </div>
         </section>
-      }
 
-      <!-- Filtros -->
-      <section class="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <input
-          type="search"
-          [value]="searchTerm()"
-          (input)="onSearchInput($event)"
-          placeholder="Buscar por nombre, usuario o correo…"
-          aria-label="Buscar usuarios"
-          class="block min-h-11 flex-1 rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-        />
-
-        <div class="flex gap-1.5 rounded-xl border border-stone-200 bg-white p-1">
-          <button
-            type="button"
-            (click)="setStatusFilter('all')"
-            [class.bg-emerald-800]="statusFilter() === 'all'"
-            [class.text-white]="statusFilter() === 'all'"
-            class="min-h-9 rounded-lg px-3 text-xs font-medium text-stone-700 transition cursor-pointer"
-          >
-            Todos
-          </button>
-          <button
-            type="button"
-            (click)="setStatusFilter('active')"
-            [class.bg-emerald-800]="statusFilter() === 'active'"
-            [class.text-white]="statusFilter() === 'active'"
-            class="min-h-9 rounded-lg px-3 text-xs font-medium text-stone-700 transition cursor-pointer"
-          >
-            Activos
-          </button>
-          <button
-            type="button"
-            (click)="setStatusFilter('inactive')"
-            [class.bg-emerald-800]="statusFilter() === 'inactive'"
-            [class.text-white]="statusFilter() === 'inactive'"
-            class="min-h-9 rounded-lg px-3 text-xs font-medium text-stone-700 transition cursor-pointer"
-          >
-            Inactivos
-          </button>
-        </div>
-      </section>
-
-      <!-- Listado responsive en tarjetas -->
-      @if (loading()) {
-        <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
-          Cargando usuarios…
-        </div>
-      } @else if (users().length === 0) {
-        <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
-          No se encontraron usuarios con ese criterio.
-        </div>
-      } @else {
-        <div class="space-y-3">
-          @for (user of users(); track user.id) {
-            <article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
-              <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div class="min-w-0">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="truncate text-base font-semibold text-stone-900">{{ user.display_name }}</h3>
-                    <span
-                      class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                      [class.bg-emerald-100]="user.role === 'admin'"
-                      [class.text-emerald-900]="user.role === 'admin'"
-                      [class.bg-stone-100]="user.role !== 'admin'"
-                      [class.text-stone-700]="user.role !== 'admin'"
-                    >
-                      {{ user.role === 'admin' ? 'Admin' : 'Miembro' }}
-                    </span>
-                    <span
-                      class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                      [class.bg-emerald-50]="user.is_active"
-                      [class.text-emerald-800]="user.is_active"
-                      [class.bg-red-50]="!user.is_active"
-                      [class.text-red-800]="!user.is_active"
-                    >
-                      {{ user.is_active ? 'Activo' : 'Inactivo' }}
-                    </span>
+        @if (loading()) {
+          <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
+            Cargando usuarios…
+          </div>
+        } @else if (users().length === 0) {
+          <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
+            No se encontraron usuarios con ese criterio.
+          </div>
+        } @else {
+          <div class="space-y-3">
+            @for (user of users(); track user.id) {
+              <article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h3 class="truncate text-base font-semibold text-stone-900">{{ user.display_name }}</h3>
+                      <span
+                        class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                        [class.bg-emerald-100]="user.role === 'admin'"
+                        [class.text-emerald-900]="user.role === 'admin'"
+                        [class.bg-stone-100]="user.role !== 'admin'"
+                        [class.text-stone-700]="user.role !== 'admin'"
+                      >
+                        {{ user.role === 'admin' ? 'Admin' : 'Miembro' }}
+                      </span>
+                      <span
+                        class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                        [class.bg-emerald-50]="user.is_active"
+                        [class.text-emerald-800]="user.is_active"
+                        [class.bg-red-50]="!user.is_active"
+                        [class.text-red-800]="!user.is_active"
+                      >
+                        {{ user.is_active ? 'Activo' : 'Inactivo' }}
+                      </span>
+                    </div>
+                    <p class="mt-1 truncate text-sm text-stone-600">&#64;{{ user.username }} · {{ user.email }}</p>
                   </div>
-                  <p class="mt-1 truncate text-sm text-stone-600">&#64;{{ user.username }} · {{ user.email }}</p>
+
+                  <div class="flex flex-wrap gap-2">
+                    @if (user.id !== authService.user()?.id) {
+                      @if (confirmDeactivateId() === user.id) {
+                        <button
+                          type="button"
+                          (click)="toggleActive(user)"
+                          class="min-h-10 rounded-xl bg-red-700 px-3 text-xs font-semibold text-white transition hover:bg-red-800 cursor-pointer"
+                        >
+                          Confirmar desactivación
+                        </button>
+                        <button
+                          type="button"
+                          (click)="confirmDeactivateId.set(null)"
+                          class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          (click)="user.is_active ? confirmDeactivateId.set(user.id) : toggleActive(user)"
+                          class="min-h-10 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer"
+                          [class.border-red-200]="user.is_active"
+                          [class.text-red-800]="user.is_active"
+                          [class.hover:bg-red-50]="user.is_active"
+                          [class.border-emerald-200]="!user.is_active"
+                          [class.text-emerald-800]="!user.is_active"
+                          [class.hover:bg-emerald-50]="!user.is_active"
+                        >
+                          {{ user.is_active ? 'Desactivar' : 'Reactivar' }}
+                        </button>
+                      }
+                    }
+
+                    <button
+                      type="button"
+                      (click)="openResetPassword(user.id)"
+                      class="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 cursor-pointer"
+                    >
+                      Restablecer clave
+                    </button>
+                  </div>
                 </div>
 
-                <div class="flex flex-wrap gap-2">
-                  @if (user.id !== authService.user()?.id) {
-                    @if (confirmDeactivateId() === user.id) {
+                @if (resetTargetId() === user.id) {
+                  <form
+                    [formGroup]="resetForm"
+                    (ngSubmit)="onConfirmReset(user)"
+                    class="mt-4 flex flex-col gap-2 border-t border-stone-100 pt-4 sm:flex-row sm:items-center"
+                  >
+                    <input
+                      type="password"
+                      formControlName="new_password"
+                      placeholder="Nueva contraseña temporal (mín. 8 caracteres)"
+                      class="min-h-10 flex-1 rounded-xl border border-stone-300 px-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                    />
+                    <div class="flex gap-2">
                       <button
-                        type="button"
-                        (click)="toggleActive(user)"
-                        class="min-h-10 rounded-xl bg-red-700 px-3 text-xs font-semibold text-white transition hover:bg-red-800 cursor-pointer"
+                        type="submit"
+                        [disabled]="resetting()"
+                        class="min-h-10 rounded-xl bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
                       >
-                        Confirmar desactivación
+                        {{ resetting() ? 'Aplicando…' : 'Confirmar' }}
                       </button>
                       <button
                         type="button"
-                        (click)="confirmDeactivateId.set(null)"
+                        (click)="resetTargetId.set(null)"
                         class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
                       >
                         Cancelar
                       </button>
+                    </div>
+                  </form>
+                }
+              </article>
+            }
+          </div>
+        }
+      } @else {
+        <!-- Tab de Invitados y vinculación manual -->
+        @if (loadingGuests()) {
+          <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
+            Cargando invitados…
+          </div>
+        } @else if (guests().length === 0) {
+          <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
+            Aún no se han registrado participantes invitados.
+          </div>
+        } @else {
+          <div class="space-y-3">
+            @for (guest of guests(); track guest.id) {
+              <article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h3 class="text-base font-semibold text-stone-900">{{ guest.display_name }}</h3>
+                      @if (guest.linked_user_id) {
+                        <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
+                          Vinculado
+                        </span>
+                      } @else {
+                        <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                          Sin cuenta
+                        </span>
+                      }
+                    </div>
+                    @if (guest.linked_user_display_name) {
+                      <p class="mt-1 text-sm text-stone-600">
+                        Cuenta asociada: <strong>{{ guest.linked_user_display_name }}</strong>
+                        (&#64;{{ guest.linked_user_username }})
+                      </p>
                     } @else {
-                      <button
-                        type="button"
-                        (click)="user.is_active ? confirmDeactivateId.set(user.id) : toggleActive(user)"
-                        class="min-h-10 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer"
-                        [class.border-red-200]="user.is_active"
-                        [class.text-red-800]="user.is_active"
-                        [class.hover:bg-red-50]="user.is_active"
-                        [class.border-emerald-200]="!user.is_active"
-                        [class.text-emerald-800]="!user.is_active"
-                        [class.hover:bg-emerald-50]="!user.is_active"
-                      >
-                        {{ user.is_active ? 'Desactivar' : 'Reactivar' }}
-                      </button>
+                      <p class="mt-1 text-xs text-stone-500">
+                        Al vincularlo manualmente con un usuario activo, todo su historial y deudas previas pasarán a esa cuenta.
+                      </p>
                     }
-                  }
+                  </div>
 
-                  <button
-                    type="button"
-                    (click)="openResetPassword(user.id)"
-                    class="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 cursor-pointer"
-                  >
-                    Restablecer clave
-                  </button>
-                </div>
-              </div>
-
-              @if (resetTargetId() === user.id) {
-                <form
-                  [formGroup]="resetForm"
-                  (ngSubmit)="onConfirmReset(user)"
-                  class="mt-4 flex flex-col gap-2 border-t border-stone-100 pt-4 sm:flex-row sm:items-center"
-                >
-                  <input
-                    type="password"
-                    formControlName="new_password"
-                    placeholder="Nueva contraseña temporal (mín. 8 caracteres)"
-                    class="min-h-10 flex-1 rounded-xl border border-stone-300 px-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-                  />
-                  <div class="flex gap-2">
-                    <button
-                      type="submit"
-                      [disabled]="resetting()"
-                      class="min-h-10 rounded-xl bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
-                    >
-                      {{ resetting() ? 'Aplicando…' : 'Confirmar' }}
-                    </button>
+                  @if (!guest.linked_user_id) {
                     <button
                       type="button"
-                      (click)="resetTargetId.set(null)"
-                      class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                      (click)="openLinkGuest(guest.id)"
+                      class="min-h-10 rounded-xl border border-emerald-700 bg-white px-3.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 cursor-pointer"
                     >
-                      Cancelar
+                      Vincular a cuenta
                     </button>
+                  }
+                </div>
+
+                @if (linkingGuestId() === guest.id) {
+                  <div class="mt-4 flex flex-col gap-2 border-t border-stone-100 pt-4 sm:flex-row sm:items-center">
+                    <select
+                      [value]="selectedLinkUserId()"
+                      (change)="onSelectLinkUser($event)"
+                      aria-label="Seleccionar cuenta a vincular"
+                      class="min-h-10 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                    >
+                      <option value="">Selecciona una cuenta activa…</option>
+                      @for (u of activeUsersForLinking(); track u.id) {
+                        <option [value]="u.id">{{ u.display_name }} (&#64;{{ u.username }})</option>
+                      }
+                    </select>
+                    <div class="flex gap-2">
+                      <button
+                        type="button"
+                        (click)="onConfirmLinkGuest(guest)"
+                        [disabled]="linking() || !selectedLinkUserId()"
+                        class="min-h-10 rounded-xl bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                      >
+                        {{ linking() ? 'Vinculando…' : 'Confirmar vinculación' }}
+                      </button>
+                      <button
+                        type="button"
+                        (click)="linkingGuestId.set(null)"
+                        class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
                   </div>
-                </form>
-              }
-            </article>
-          }
-        </div>
+                }
+              </article>
+            }
+          </div>
+        }
       }
     </div>
   `,
@@ -294,17 +408,25 @@ import { AdminUsersService } from './admin-users.service';
 export class AdminUsersPageComponent implements OnInit {
   protected readonly authService = inject(AuthService);
   private readonly adminUsersService = inject(AdminUsersService);
+  private readonly financeService = inject(FinanceService);
   private readonly fb = inject(FormBuilder);
 
+  protected readonly activeTab = signal<'users' | 'guests'>('users');
   protected readonly users = signal<UserProfile[]>([]);
+  protected readonly allActiveUsers = signal<UserProfile[]>([]);
+  protected readonly guests = signal<GuestItem[]>([]);
   protected readonly loading = signal(true);
+  protected readonly loadingGuests = signal(true);
   protected readonly creating = signal(false);
   protected readonly resetting = signal(false);
+  protected readonly linking = signal(false);
   protected readonly showCreateForm = signal(false);
   protected readonly searchTerm = signal('');
   protected readonly statusFilter = signal<'all' | 'active' | 'inactive'>('all');
   protected readonly confirmDeactivateId = signal<string | null>(null);
   protected readonly resetTargetId = signal<string | null>(null);
+  protected readonly linkingGuestId = signal<string | null>(null);
+  protected readonly selectedLinkUserId = signal('');
   protected readonly feedback = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
 
@@ -322,6 +444,27 @@ export class AdminUsersPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadUsers();
+    this.loadActiveUsersForLinking();
+    this.loadGuests();
+  }
+
+  protected switchTab(tab: 'users' | 'guests'): void {
+    this.activeTab.set(tab);
+    this.error.set(null);
+    this.feedback.set(null);
+    if (tab === 'guests') {
+      this.loadGuests();
+      this.loadActiveUsersForLinking();
+    }
+  }
+
+  protected activeUsersForLinking(): UserProfile[] {
+    const linkedIds = new Set(
+      this.guests()
+        .map((g) => g.linked_user_id)
+        .filter((id): id is string => Boolean(id)),
+    );
+    return this.allActiveUsers().filter((u) => !linkedIds.has(u.id));
   }
 
   protected toggleCreateForm(): void {
@@ -357,6 +500,27 @@ export class AdminUsersPageComponent implements OnInit {
     });
   }
 
+  protected loadActiveUsersForLinking(): void {
+    this.adminUsersService.listUsers({ is_active: true }).subscribe({
+      next: (res) => this.allActiveUsers.set(res.items),
+      error: () => {},
+    });
+  }
+
+  protected loadGuests(): void {
+    this.loadingGuests.set(true);
+    this.financeService.getGuests().subscribe({
+      next: (res) => {
+        this.guests.set(res.items);
+        this.loadingGuests.set(false);
+      },
+      error: (err: unknown) => {
+        this.loadingGuests.set(false);
+        this.error.set(this.extractError(err, 'No se pudo cargar el listado de invitados.'));
+      },
+    });
+  }
+
   protected onCreateUser(): void {
     this.error.set(null);
     this.feedback.set(null);
@@ -375,6 +539,7 @@ export class AdminUsersPageComponent implements OnInit {
         this.createForm.reset({ display_name: '', username: '', email: '', password: '', role: 'member' });
         this.showCreateForm.set(false);
         this.loadUsers();
+        this.loadActiveUsersForLinking();
       },
       error: (err: unknown) => {
         this.creating.set(false);
@@ -397,6 +562,7 @@ export class AdminUsersPageComponent implements OnInit {
             : `Cuenta @${updated.username} desactivada y sesiones revocadas.`,
         );
         this.loadUsers();
+        this.loadActiveUsersForLinking();
       },
       error: (err: unknown) => {
         this.confirmDeactivateId.set(null);
@@ -432,6 +598,43 @@ export class AdminUsersPageComponent implements OnInit {
       error: (err: unknown) => {
         this.resetting.set(false);
         this.error.set(this.extractError(err, 'No se pudo restablecer la contraseña.'));
+      },
+    });
+  }
+
+  protected openLinkGuest(guestId: string): void {
+    this.linkingGuestId.set(this.linkingGuestId() === guestId ? null : guestId);
+    this.selectedLinkUserId.set('');
+    this.error.set(null);
+  }
+
+  protected onSelectLinkUser(event: Event): void {
+    this.selectedLinkUserId.set((event.target as HTMLSelectElement).value);
+  }
+
+  protected onConfirmLinkGuest(guest: GuestItem): void {
+    const userId = this.selectedLinkUserId();
+    if (!userId) {
+      return;
+    }
+
+    this.linking.set(true);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    this.financeService.linkGuest(guest.id, userId).subscribe({
+      next: (linked) => {
+        this.linking.set(false);
+        this.linkingGuestId.set(null);
+        this.selectedLinkUserId.set('');
+        this.feedback.set(
+          `Invitado "${linked.display_name}" vinculado correctamente a @${linked.linked_user_username}.`,
+        );
+        this.loadGuests();
+      },
+      error: (err: unknown) => {
+        this.linking.set(false);
+        this.error.set(this.extractError(err, 'No se pudo vincular al invitado.'));
       },
     });
   }
