@@ -4,7 +4,7 @@
 
 - **Autorización exclusivamente en servidor:** FastAPI verifica sesión, estado activo (`is_active`) y rol (`admin`/`member`) en cada endpoint protegido. Los guards de Angular son únicamente UX.
 - **Sin registro público:** las cuentas son creadas únicamente por administradores o mediante el CLI de bootstrap (`python -m app.cli create-admin`).
-- **Sin tokens en `localStorage`:** el frontend nunca almacena sesiones, secretos ni datos financieros en almacenamiento web accesible a JavaScript (únicamente la preferencia visual `balanz_theme = "light" | "dark"`).
+- **Sin tokens en `localStorage`:** el frontend nunca almacena sesiones, secretos ni datos financieros en almacenamiento web accesible a JavaScript (únicamente preferencias visuales no sensibles: `balanz_theme` y `balanz_hide_balances`).
 - **Aislamiento de base de datos:** solo FastAPI se conecta a PostgreSQL/Neon mediante credenciales privadas en variables de entorno.
 
 ## 2. Almacenamiento de contraseñas

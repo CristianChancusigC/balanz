@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/services/auth.service';
+import { PrivacyService } from '../../core/services/privacy.service';
 import { BalanzTheme, ThemeService } from '../../core/services/theme.service';
 
 @Component({
@@ -78,6 +79,37 @@ import { BalanzTheme, ThemeService } from '../../core/services/theme.service';
               Oscuro
             </button>
           </div>
+        </div>
+
+        <div class="mt-5 flex flex-col gap-4 border-t border-stone-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 class="text-sm font-semibold text-stone-900">Privacidad de saldos</h3>
+            <p class="mt-0.5 text-xs text-stone-600">
+              Oculta tus montos como <span class="font-mono font-semibold">USD ****.**</span> en el inicio, movimientos y estadísticas.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            (click)="privacyService.toggle()"
+            [attr.aria-pressed]="privacyService.hideBalances()"
+            [class.bg-emerald-800]="privacyService.hideBalances()"
+            [class.text-white]="privacyService.hideBalances()"
+            class="inline-flex min-h-10 items-center justify-center gap-2 self-start rounded-xl border border-stone-300 bg-stone-50 px-4 text-xs font-semibold text-stone-700 transition cursor-pointer"
+          >
+            @if (privacyService.hideBalances()) {
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a2 2 0 1 0 2.83 2.83M9.88 5.09A10.45 10.45 0 0 1 12 4.5c5.25 0 9.27 3.74 10.5 7.5a11.73 11.73 0 0 1-3.09 4.74M6.61 6.61A11.75 11.75 0 0 0 1.5 12c1.23 3.76 5.25 7.5 10.5 7.5 1.72 0 3.34-.4 4.78-1.1" />
+              </svg>
+              Saldos ocultos (activar vista)
+            } @else {
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M1.5 12C2.73 8.24 6.75 4.5 12 4.5s9.27 3.74 10.5 7.5c-1.23 3.76-5.25 7.5-10.5 7.5S2.73 15.76 1.5 12Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              Saldos visibles (ocultar)
+            }
+          </button>
         </div>
       </section>
 
@@ -180,6 +212,7 @@ import { BalanzTheme, ThemeService } from '../../core/services/theme.service';
 export class ProfilePageComponent {
   protected readonly authService = inject(AuthService);
   protected readonly themeService = inject(ThemeService);
+  protected readonly privacyService = inject(PrivacyService);
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
 

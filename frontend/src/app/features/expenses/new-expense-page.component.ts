@@ -462,7 +462,7 @@ interface GroupParticipantRow {
                   {{ groupBillNumber() > 0 && groupPaymentMode() === 'single' ? 'Total factura' : 'Total pagado' }}
                 </p>
                 <p class="text-base font-bold tabular-nums text-emerald-800">
-                  {{ (groupPaymentMode() === 'single' ? groupBillNumber() : groupTotalPaid()) | money: 'USD' }}
+                  {{ (groupPaymentMode() === 'single' ? groupBillNumber() : groupTotalPaid()) | money: 'USD': false }}
                 </p>
               </div>
             </div>
@@ -481,13 +481,13 @@ interface GroupParticipantRow {
                 [class.text-red-800]="groupBillDelta() < 0"
               >
                 @if (groupBillDelta() === 0) {
-                  ✓ Los aportes coinciden exactamente con el total de la factura ({{ groupBillNumber() | money: 'USD' }}).
+                  ✓ Los aportes coinciden exactamente con el total de la factura ({{ groupBillNumber() | money: 'USD': false }}).
                 } @else if (groupBillDelta() > 0) {
-                  Asignado: {{ groupTotalPaid() | money: 'USD' }} de {{ groupBillNumber() | money: 'USD' }} ·
-                  <strong>Faltan {{ groupBillDelta() | money: 'USD' }}</strong> por asignar.
+                  Asignado: {{ groupTotalPaid() | money: 'USD': false }} de {{ groupBillNumber() | money: 'USD': false }} ·
+                  <strong>Faltan {{ groupBillDelta() | money: 'USD': false }}</strong> por asignar.
                 } @else {
-                  Asignado: {{ groupTotalPaid() | money: 'USD' }} de {{ groupBillNumber() | money: 'USD' }} ·
-                  <strong>Supera la factura por {{ (-groupBillDelta()) | money: 'USD' }}</strong>.
+                  Asignado: {{ groupTotalPaid() | money: 'USD': false }} de {{ groupBillNumber() | money: 'USD': false }} ·
+                  <strong>Supera la factura por {{ (-groupBillDelta()) | money: 'USD': false }}</strong>.
                 }
               </div>
             }
@@ -590,14 +590,14 @@ interface GroupParticipantRow {
                     <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                       @if (participantKey(p) === singlePayerKey()) {
                         <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-900">
-                          Pagó toda la factura ({{ groupBillNumber() | money: 'USD' }})
+                          Pagó toda la factura ({{ groupBillNumber() | money: 'USD': false }})
                         </span>
                       } @else {
                         <span class="text-stone-500">Aportó USD 0.00</span>
                       }
                       @if (splitMode() === 'equal' && groupBillNumber() > 0 && groupParticipants().length > 0) {
                         <span class="text-stone-600 tabular-nums">
-                          Cuota aprox. {{ (groupBillNumber() / groupParticipants().length) | money: 'USD' }}
+                          Cuota aprox. {{ (groupBillNumber() / groupParticipants().length) | money: 'USD': false }}
                         </span>
                       }
                     </div>
@@ -620,7 +620,7 @@ interface GroupParticipantRow {
                                 (click)="assignRemainingToParticipant(idx)"
                                 class="text-[11px] font-semibold text-emerald-800 hover:underline cursor-pointer"
                               >
-                                + Asignar restante ({{ groupBillDelta() | money: 'USD' }})
+                                + Asignar restante ({{ groupBillDelta() | money: 'USD': false }})
                               </button>
                             }
                           </div>
@@ -678,8 +678,8 @@ interface GroupParticipantRow {
 
             @if (splitMode() === 'custom') {
               <p class="text-xs text-stone-600">
-                Suma de cuotas: <strong>{{ groupTotalCustomShares() | money: 'USD' }}</strong> /
-                Total pagado: <strong>{{ groupTotalPaid() | money: 'USD' }}</strong>
+                Suma de cuotas: <strong>{{ groupTotalCustomShares() | money: 'USD': false }}</strong> /
+                Total pagado: <strong>{{ groupTotalPaid() | money: 'USD': false }}</strong>
               </p>
             } @else if (splitMode() === 'percentage') {
               <p class="text-xs text-stone-600">
@@ -710,7 +710,7 @@ interface GroupParticipantRow {
                   </p>
                 </div>
                 <span class="text-base font-bold tabular-nums text-emerald-900">
-                  {{ prev.total_amount | money: prev.currency }}
+                  {{ prev.total_amount | money: prev.currency: false }}
                 </span>
               </div>
 
@@ -725,11 +725,11 @@ interface GroupParticipantRow {
                         [class.text-rose-700]="asNumber(item.balance) < 0"
                         [class.text-stone-600]="asNumber(item.balance) === 0"
                       >
-                        {{ asNumber(item.balance) > 0 ? '+' : '' }}{{ item.balance | money: prev.currency }}
+                        {{ asNumber(item.balance) > 0 ? '+' : '' }}{{ item.balance | money: prev.currency: false }}
                       </span>
                     </div>
                     <p class="mt-1 text-stone-600">
-                      Pagó {{ item.paid_amount | money: prev.currency }} · Cuota {{ item.share_amount | money: prev.currency }}
+                      Pagó {{ item.paid_amount | money: prev.currency: false }} · Cuota {{ item.share_amount | money: prev.currency: false }}
                     </p>
                   </div>
                 }
@@ -753,7 +753,7 @@ interface GroupParticipantRow {
                           <strong class="font-semibold text-stone-900">{{ t.creditor_display_name }}</strong>
                         </span>
                         <span class="font-bold tabular-nums text-emerald-900">
-                          {{ t.amount | money: prev.currency }}
+                          {{ t.amount | money: prev.currency: false }}
                         </span>
                       </li>
                     }

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { PersonalStatsResponse } from '../../core/models/finance.model';
 import { FinanceService } from '../../core/services/finance.service';
+import { PrivacyService } from '../../core/services/privacy.service';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
 type StatsPreset = 'all' | 'this_month' | 'last_30' | 'last_180' | 'custom';
@@ -21,12 +22,35 @@ type StatsPreset = 'all' | 'this_month' | 'last_30' | 'last_180' | 'custom';
           </p>
         </div>
 
-        <a
-          routerLink="/history"
-          class="inline-flex min-h-10 items-center justify-center rounded-xl border border-stone-300 bg-white px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-        >
-          Ver movimientos
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            (click)="privacyService.toggle()"
+            [attr.aria-pressed]="privacyService.hideBalances()"
+            [attr.aria-label]="privacyService.hideBalances() ? 'Mostrar montos' : 'Ocultar montos'"
+            class="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+          >
+            @if (privacyService.hideBalances()) {
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.58 10.58a2 2 0 1 0 2.83 2.83M9.88 5.09A10.45 10.45 0 0 1 12 4.5c5.25 0 9.27 3.74 10.5 7.5a11.73 11.73 0 0 1-3.09 4.74M6.61 6.61A11.75 11.75 0 0 0 1.5 12c1.23 3.76 5.25 7.5 10.5 7.5 1.72 0 3.34-.4 4.78-1.1" />
+              </svg>
+              Mostrar saldos
+            } @else {
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M1.5 12C2.73 8.24 6.75 4.5 12 4.5s9.27 3.74 10.5 7.5c-1.23 3.76-5.25 7.5-10.5 7.5S2.73 15.76 1.5 12Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              Ocultar saldos
+            }
+          </button>
+
+          <a
+            routerLink="/history"
+            class="inline-flex min-h-10 items-center justify-center rounded-xl border border-stone-300 bg-white px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+          >
+            Ver movimientos
+          </a>
+        </div>
       </header>
 
       <!-- Selector de período -->
@@ -157,7 +181,7 @@ type StatsPreset = 'all' | 'this_month' | 'last_30' | 'last_180' | 'custom';
               [class.text-emerald-800]="asNumber(data.net_balance) >= 0"
               [class.text-rose-700]="asNumber(data.net_balance) < 0"
             >
-              {{ asNumber(data.net_balance) > 0 ? '+' : '' }}{{ data.net_balance | money: data.currency }}
+              {{ !privacyService.hideBalances() && asNumber(data.net_balance) > 0 ? '+' : '' }}{{ data.net_balance | money: data.currency }}
             </p>
           </article>
         </section>
@@ -265,6 +289,7 @@ type StatsPreset = 'all' | 'this_month' | 'last_30' | 'last_180' | 'custom';
 })
 export class StatsPageComponent implements OnInit {
   private readonly financeService = inject(FinanceService);
+  protected readonly privacyService = inject(PrivacyService);
 
   protected readonly presets: { value: StatsPreset; label: string }[] = [
     { value: 'all', label: 'Todo' },
