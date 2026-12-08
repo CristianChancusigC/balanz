@@ -1,4 +1,4 @@
-# Contratos de API — Balanz (Fases 1 y 2)
+# Contratos de API — Balanz (Fases 1, 2 y 3 — MVP)
 
 Todos los endpoints se exponen bajo `/api/*` en la misma origin que la SPA Angular (`proxy.conf.json` en local, `vercel.json` en Vercel).
 
@@ -243,4 +243,50 @@ Resumen personal del usuario autenticado (saldos calculados solo con abonos `con
 - `GET /api/debts/{debt_id}`: detalle completo de deuda propia (incluyendo `payments`, `confirmed_paid`, `pending_amount`, `remaining_amount`, `can_cancel_expense`). Devuelve `404` ante terceros no participantes.
 
 ### `GET /api/history`
-Historial cronológico propio con filtros opcionales: `category` (`all | individual | group`), `status` (`open | settled | cancelled`), `person`, `date_from`, `date_to`.
+Historial cronológico propio (reúne tanto `event_type: "debt"` como `event_type: "payment"`) con filtros opcionales: `category` (`all | individual | group`), `status` (`open | settled | cancelled | pending | confirmed | rejected`), `person`, `date_from`, `date_to`.
+
+---
+
+## Pagos y doble confirmación (Fase 3)
+
+> Todas las mutaciones de abonos bloquean la fila `debts` con `SELECT ... FOR UPDATE` dentro de una transacción para prevenir sobrepagos por concurrencia.
+
+### `POST /api/debts/{debt_id}/payments`
+Registra un abono sobre una deuda abierta. Requiere CSRF same-origin.
+
+- **Reglas:**
+  - **Deudor registrado:** crea el abono en estado `pending` (“Por confirmar”), reservando cupo (`monto <= saldo_pendiente - SUM(pending)`, Opción A). No reduce el saldo hasta la confirmación del acreedor.
+  - **Deudor invitado sin cuenta (Opción A):** únicamente el acreedor registrado puede registrar un abono externo trazable (`submitted_by = confirmed_by = acreedor`, `status = "confirmed"`). Si el saldo llega a `0.00`, la deuda pasa automáticamente a `settled`.
+- **Body:**
+  ```json
+  {
+    "amount": "8.50",
+    "payment_method": "transfer",
+    "note": "Transferencia Banco Pichincha"
+  }
+  ```
+- **201 Created:** `{"payment": PaymentSummaryResponse, "debt": DebtDetailResponse}`.
+- **403 Forbidden:** acreedor intentando proponer abono en nombre de un deudor registrado.
+- **404 Not Found:** deuda inexistente o tercero no participante.
+- **409 Conflict:** deuda cerrada/cancelada o monto mayor al cupo disponible (`original - confirmed - pending`).
+- **422 Unprocessable Entity:** monto `<= 0` o método inválido.
+
+### `GET /api/payments/pending-confirmations`
+Devuelve la bandeja de abonos `pending` sobre deudas `open` donde el usuario autenticado es el acreedor.
+
+- **200 OK:** `{"items": [PendingConfirmationItem...], "total": 1}`.
+
+### `POST /api/payments/{payment_id}/confirm`
+Confirma un abono `pending` (solo el acreedor registrado). Descuenta el monto del saldo pendiente y, si `SUM(confirmed) == original_amount`, marca la deuda como `settled` con `settled_at`.
+
+- **200 OK:** `{"payment": PaymentSummaryResponse, "debt": DebtDetailResponse}`.
+- **403 Forbidden:** deudor intentando confirmar su propio abono.
+- **404 Not Found:** abono inexistente o tercero no participante.
+- **409 Conflict:** abono ya procesado, deuda cerrada o sobrepago.
+
+### `POST /api/payments/{payment_id}/reject`
+Rechaza un abono `pending` (solo el acreedor registrado). No modifica el saldo pendiente y libera el cupo reservado.
+
+- **Body:** `{"rejection_note": "Motivo opcional"}`.
+- **200 OK:** `{"payment": PaymentSummaryResponse, "debt": DebtDetailResponse}`.
+- **403 Forbidden / 404 Not Found / 409 Conflict:** mismas garantías de permisos y doble procesamiento.
