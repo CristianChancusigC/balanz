@@ -3,21 +3,45 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
-import { GuestItem, UserDirectoryItem } from '../../core/models/finance.model';
+import {
+  CreateGroupExpensePayload,
+  GroupExpensePreviewResponse,
+  GuestItem,
+  SplitMode,
+  UserDirectoryItem,
+} from '../../core/models/finance.model';
+import { AuthService } from '../../core/services/auth.service';
 import { FinanceService } from '../../core/services/finance.service';
 import { DecimalInputDirective } from '../../shared/directives/decimal-input.directive';
+import { MoneyPipe } from '../../shared/pipes/money.pipe';
+
+interface GroupParticipantRow {
+  kind: 'user' | 'guest';
+  id: string;
+  display_name: string;
+  isSelf: boolean;
+  paid_amount: string;
+  share_amount: string;
+  share_percentage: string;
+}
 
 @Component({
   selector: 'app-new-expense-page',
-  imports: [ReactiveFormsModule, RouterLink, DecimalInputDirective],
+  imports: [ReactiveFormsModule, RouterLink, DecimalInputDirective, MoneyPipe],
   template: `
     <div class="space-y-6">
       <header class="flex items-center justify-between gap-3">
         <div>
-          <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Entre personas</p>
+          <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+            {{ mode() === 'individual' ? 'Entre personas' : 'Salida grupal' }}
+          </p>
           <h1 class="mt-1 text-2xl font-bold tracking-tight text-stone-900">Registrar gasto</h1>
           <p class="mt-0.5 text-sm text-stone-600">
-            Registra una deuda individual con un usuario de Balanz o un invitado sin cuenta.
+            {{
+              mode() === 'individual'
+                ? 'Registra una deuda individual con un usuario de Balanz o un invitado.'
+                : 'Reparte una salida entre varios participantes y genera las deudas reales automáticamente.'
+            }}
           </p>
         </div>
         <a
@@ -28,228 +52,606 @@ import { DecimalInputDirective } from '../../shared/directives/decimal-input.dir
         </a>
       </header>
 
+      <!-- Selector de modalidad -->
+      <div class="grid grid-cols-2 gap-2 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xs">
+        <button
+          type="button"
+          (click)="setMode('individual')"
+          [class.bg-emerald-800]="mode() === 'individual'"
+          [class.text-white]="mode() === 'individual'"
+          class="min-h-11 rounded-xl text-sm font-semibold text-stone-700 transition cursor-pointer"
+        >
+          Entre personas
+        </button>
+        <button
+          type="button"
+          (click)="setMode('group')"
+          [class.bg-emerald-800]="mode() === 'group'"
+          [class.text-white]="mode() === 'group'"
+          class="min-h-11 rounded-xl text-sm font-semibold text-stone-700 transition cursor-pointer"
+        >
+          Salida grupal
+        </button>
+      </div>
+
       @if (error(); as err) {
         <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {{ err }}
         </div>
       }
 
-      <form
-        [formGroup]="form"
-        (ngSubmit)="onSubmit()"
-        class="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
-        novalidate
-      >
-        <!-- Tipo de contraparte -->
-        <div>
-          <span class="block text-sm font-medium text-stone-700">¿Con quién es el gasto?</span>
-          <div class="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-stone-100 p-1">
-            <button
-              type="button"
-              (click)="setCounterpartyType('user')"
-              [class.bg-white]="counterpartyType() === 'user'"
-              [class.text-emerald-900]="counterpartyType() === 'user'"
-              [class.shadow-xs]="counterpartyType() === 'user'"
-              class="min-h-10 rounded-lg text-sm font-semibold text-stone-600 transition cursor-pointer"
-            >
-              Usuario registrado
-            </button>
-            <button
-              type="button"
-              (click)="setCounterpartyType('guest')"
-              [class.bg-white]="counterpartyType() === 'guest'"
-              [class.text-emerald-900]="counterpartyType() === 'guest'"
-              [class.shadow-xs]="counterpartyType() === 'guest'"
-              class="min-h-10 rounded-lg text-sm font-semibold text-stone-600 transition cursor-pointer"
-            >
-              Invitado sin cuenta
-            </button>
-          </div>
-        </div>
-
-        <!-- Selector de persona -->
-        @if (counterpartyType() === 'user') {
+      @if (mode() === 'individual') {
+        <!-- MODALIDAD A: ENTRE PERSONAS -->
+        <form
+          [formGroup]="form"
+          (ngSubmit)="onSubmit()"
+          class="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6"
+          novalidate
+        >
           <div>
-            <label for="counterparty_user" class="block text-sm font-medium text-stone-700">
-              Selecciona la persona
-            </label>
-            <select
-              id="counterparty_user"
-              formControlName="counterparty_id"
-              class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-            >
-              <option value="">Selecciona un usuario…</option>
-              @for (u of users(); track u.id) {
-                <option [value]="u.id">{{ u.display_name }} (&#64;{{ u.username }})</option>
-              }
-            </select>
-            @if (!loadingPeople() && users().length === 0) {
-              <p class="mt-1.5 text-xs text-stone-500">
-                No hay otros usuarios registrados aún. Puedes agregar un participante invitado.
-              </p>
-            }
+            <span class="block text-sm font-medium text-stone-700">¿Con quién es el gasto?</span>
+            <div class="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-stone-100 p-1">
+              <button
+                type="button"
+                (click)="setCounterpartyType('user')"
+                [class.bg-white]="counterpartyType() === 'user'"
+                [class.text-emerald-900]="counterpartyType() === 'user'"
+                [class.shadow-xs]="counterpartyType() === 'user'"
+                class="min-h-10 rounded-lg text-sm font-semibold text-stone-600 transition cursor-pointer"
+              >
+                Usuario registrado
+              </button>
+              <button
+                type="button"
+                (click)="setCounterpartyType('guest')"
+                [class.bg-white]="counterpartyType() === 'guest'"
+                [class.text-emerald-900]="counterpartyType() === 'guest'"
+                [class.shadow-xs]="counterpartyType() === 'guest'"
+                class="min-h-10 rounded-lg text-sm font-semibold text-stone-600 transition cursor-pointer"
+              >
+                Invitado sin cuenta
+              </button>
+            </div>
           </div>
-        } @else {
-          <div class="space-y-3">
+
+          @if (counterpartyType() === 'user') {
             <div>
-              <label for="counterparty_guest" class="block text-sm font-medium text-stone-700">
-                Selecciona un invitado
+              <label for="counterparty_user" class="block text-sm font-medium text-stone-700">
+                Selecciona la persona
               </label>
               <select
-                id="counterparty_guest"
+                id="counterparty_user"
                 formControlName="counterparty_id"
                 class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
               >
-                <option value="">Selecciona un invitado…</option>
-                @for (g of guests(); track g.id) {
-                  <option [value]="g.id">
-                    {{ g.display_name }}{{ g.linked_user_id ? ' (vinculado)' : '' }}
-                  </option>
+                <option value="">Selecciona un usuario…</option>
+                @for (u of users(); track u.id) {
+                  <option [value]="u.id">{{ u.display_name }} (&#64;{{ u.username }})</option>
                 }
               </select>
+              @if (!loadingPeople() && users().length === 0) {
+                <p class="mt-1.5 text-xs text-stone-500">
+                  No hay otros usuarios registrados aún. Puedes agregar un participante invitado.
+                </p>
+              }
+            </div>
+          } @else {
+            <div class="space-y-3">
+              <div>
+                <label for="counterparty_guest" class="block text-sm font-medium text-stone-700">
+                  Selecciona un invitado
+                </label>
+                <select
+                  id="counterparty_guest"
+                  formControlName="counterparty_id"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                >
+                  <option value="">Selecciona un invitado…</option>
+                  @for (g of guests(); track g.id) {
+                    <option [value]="g.id">
+                      {{ g.display_name }}{{ g.linked_user_id ? ' (vinculado)' : '' }}
+                    </option>
+                  }
+                </select>
+              </div>
+
+              <div class="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
+                <p class="text-xs font-medium text-stone-700">¿No está en la lista? Crea un invitado rápido:</p>
+                <div class="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    [value]="newGuestName()"
+                    (input)="onGuestNameInput($event)"
+                    placeholder="Nombre del invitado (ej. Mateo)"
+                    class="min-h-10 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  />
+                  <button
+                    type="button"
+                    (click)="onQuickCreateGuest(false)"
+                    [disabled]="creatingGuest() || !newGuestName().trim()"
+                    class="min-h-10 rounded-xl border border-emerald-700 bg-white px-4 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+                  >
+                    {{ creatingGuest() ? 'Creando…' : 'Agregar invitado' }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+
+          <div>
+            <span class="block text-sm font-medium text-stone-700">¿Quién pagó?</span>
+            <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                (click)="setPayer('me')"
+                [class.border-emerald-700]="payer() === 'me'"
+                [class.bg-emerald-50]="payer() === 'me'"
+                [class.text-emerald-950]="payer() === 'me'"
+                class="min-h-12 rounded-xl border border-stone-300 px-4 py-2.5 text-left transition cursor-pointer"
+              >
+                <p class="text-sm font-semibold">Pagué yo</p>
+                <p class="text-xs text-stone-600">La otra persona me debe</p>
+              </button>
+
+              <button
+                type="button"
+                (click)="setPayer('counterparty')"
+                [class.border-emerald-700]="payer() === 'counterparty'"
+                [class.bg-emerald-50]="payer() === 'counterparty'"
+                [class.text-emerald-950]="payer() === 'counterparty'"
+                class="min-h-12 rounded-xl border border-stone-300 px-4 py-2.5 text-left transition cursor-pointer"
+              >
+                <p class="text-sm font-semibold">Pagó la otra persona</p>
+                <p class="text-xs text-stone-600">Yo le debo</p>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label for="amount" class="block text-sm font-medium text-stone-700">Monto (USD)</label>
+              <input
+                id="amount"
+                type="text"
+                inputmode="decimal"
+                appDecimalInput
+                formControlName="amount"
+                placeholder="12.50"
+                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium tabular-nums text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+              />
+              @if (form.controls.amount.touched && form.controls.amount.invalid) {
+                <p class="mt-1 text-xs text-red-700">Ingresa un monto positivo (ej. 12.50).</p>
+              }
             </div>
 
-            <div class="rounded-xl border border-stone-200 bg-stone-50 p-3.5">
-              <p class="text-xs font-medium text-stone-700">¿No está en la lista? Crea un invitado rápido:</p>
-              <div class="mt-2 flex flex-col gap-2 sm:flex-row">
+            <div>
+              <label for="expense_date" class="block text-sm font-medium text-stone-700">Fecha</label>
+              <input
+                id="expense_date"
+                type="date"
+                formControlName="expense_date"
+                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="title" class="block text-sm font-medium text-stone-700">Concepto</label>
+            <input
+              id="title"
+              type="text"
+              formControlName="title"
+              placeholder="Ej. Almuerzo, Uber, entradas de cine"
+              class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+            />
+            @if (form.controls.title.touched && form.controls.title.invalid) {
+              <p class="mt-1 text-xs text-red-700">Ingresa el concepto del gasto.</p>
+            }
+          </div>
+
+          <div>
+            <label for="description" class="block text-sm font-medium text-stone-700">Nota opcional</label>
+            <textarea
+              id="description"
+              rows="2"
+              formControlName="description"
+              placeholder="Detalle adicional (opcional)"
+              class="mt-1.5 block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+            ></textarea>
+          </div>
+
+          @if (previewSummary(); as summary) {
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-950">
+              {{ summary }}
+            </div>
+          }
+
+          <div class="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
+            <a
+              routerLink="/dashboard"
+              class="inline-flex min-h-11 items-center justify-center rounded-xl border border-stone-300 px-5 text-sm font-medium text-stone-700 hover:bg-stone-50"
+            >
+              Cancelar
+            </a>
+            <button
+              type="submit"
+              [disabled]="submitting()"
+              class="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-800 px-6 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+            >
+              {{ submitting() ? 'Guardando…' : 'Guardar gasto' }}
+            </button>
+          </div>
+        </form>
+      } @else {
+        <!-- MODALIDAD B: SALIDA GRUPAL -->
+        <div class="space-y-5">
+          <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6 space-y-4">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="group_title" class="block text-sm font-medium text-stone-700">
+                  Nombre de la salida
+                </label>
+                <input
+                  id="group_title"
+                  type="text"
+                  [value]="groupTitle()"
+                  (input)="onGroupTitleInput($event)"
+                  placeholder="Ej. Cena del viernes, Cancha, Viaje"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
+
+              <div>
+                <label for="group_date" class="block text-sm font-medium text-stone-700">Fecha</label>
+                <input
+                  id="group_date"
+                  type="date"
+                  [value]="groupDate()"
+                  (change)="onGroupDateChange($event)"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label for="group_description" class="block text-sm font-medium text-stone-700">
+                Nota opcional
+              </label>
+              <input
+                id="group_description"
+                type="text"
+                [value]="groupDescription()"
+                (input)="onGroupDescriptionInput($event)"
+                placeholder="Detalle de la salida (opcional)"
+                class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+              />
+            </div>
+
+            <!-- Selector de reparto -->
+            <div>
+              <span class="block text-sm font-medium text-stone-700">Forma de reparto</span>
+              <div class="mt-2 grid grid-cols-3 gap-1.5 rounded-xl bg-stone-100 p-1">
+                <button
+                  type="button"
+                  (click)="setSplitMode('equal')"
+                  [class.bg-white]="splitMode() === 'equal'"
+                  [class.text-emerald-900]="splitMode() === 'equal'"
+                  [class.shadow-xs]="splitMode() === 'equal'"
+                  class="min-h-10 rounded-lg text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
+                >
+                  Equitativo
+                </button>
+                <button
+                  type="button"
+                  (click)="setSplitMode('custom')"
+                  [class.bg-white]="splitMode() === 'custom'"
+                  [class.text-emerald-900]="splitMode() === 'custom'"
+                  [class.shadow-xs]="splitMode() === 'custom'"
+                  class="min-h-10 rounded-lg text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
+                >
+                  Personalizado
+                </button>
+                <button
+                  type="button"
+                  (click)="setSplitMode('percentage')"
+                  [class.bg-white]="splitMode() === 'percentage'"
+                  [class.text-emerald-900]="splitMode() === 'percentage'"
+                  [class.shadow-xs]="splitMode() === 'percentage'"
+                  class="min-h-10 rounded-lg text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
+                >
+                  Porcentual
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Participantes de la salida -->
+          <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-semibold text-stone-900">
+                  Participantes ({{ groupParticipants().length }})
+                </h2>
+                <p class="text-xs text-stone-600">
+                  Indica cuánto aportó cada persona. El total se calcula sumando las aportaciones.
+                </p>
+              </div>
+              <div class="text-right">
+                <p class="text-xs text-stone-500">Total pagado</p>
+                <p class="text-base font-bold tabular-nums text-emerald-800">
+                  {{ groupTotalPaid() | money: 'USD' }}
+                </p>
+              </div>
+            </div>
+
+            <!-- Agregar usuario o invitado -->
+            <div class="grid grid-cols-1 gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5 sm:grid-cols-2">
+              <div class="flex gap-2">
+                <select
+                  aria-label="Agregar usuario registrado"
+                  [value]="selectedGroupUserId()"
+                  (change)="selectedGroupUserId.set($any($event.target).value)"
+                  class="min-h-10 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                >
+                  <option value="">Agregar usuario…</option>
+                  @for (u of availableGroupUsers(); track u.id) {
+                    <option [value]="u.id">{{ u.display_name }} (&#64;{{ u.username }})</option>
+                  }
+                </select>
+                <button
+                  type="button"
+                  (click)="addSelectedGroupUser()"
+                  [disabled]="!selectedGroupUserId()"
+                  class="min-h-10 rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                >
+                  Añadir
+                </button>
+              </div>
+
+              <div class="flex gap-2">
+                <select
+                  aria-label="Agregar invitado existente"
+                  [value]="selectedGroupGuestId()"
+                  (change)="selectedGroupGuestId.set($any($event.target).value)"
+                  class="min-h-10 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                >
+                  <option value="">Agregar invitado…</option>
+                  @for (g of availableGroupGuests(); track g.id) {
+                    <option [value]="g.id">{{ g.display_name }}</option>
+                  }
+                </select>
+                <button
+                  type="button"
+                  (click)="addSelectedGroupGuest()"
+                  [disabled]="!selectedGroupGuestId()"
+                  class="min-h-10 rounded-xl border border-emerald-700 bg-white px-3.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+                >
+                  Añadir
+                </button>
+              </div>
+
+              <div class="flex gap-2 sm:col-span-2">
                 <input
                   type="text"
                   [value]="newGuestName()"
                   (input)="onGuestNameInput($event)"
-                  placeholder="Nombre del invitado (ej. Mateo)"
-                  class="min-h-10 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  placeholder="O crea y añade un invitado nuevo (ej. Mateo)"
+                  class="min-h-10 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm"
                 />
                 <button
                   type="button"
-                  (click)="onQuickCreateGuest()"
+                  (click)="onQuickCreateGuest(true)"
                   [disabled]="creatingGuest() || !newGuestName().trim()"
-                  class="min-h-10 rounded-xl border border-emerald-700 bg-white px-4 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+                  class="min-h-10 rounded-xl border border-stone-300 bg-white px-3.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 disabled:opacity-50 cursor-pointer"
                 >
-                  {{ creatingGuest() ? 'Creando…' : 'Agregar invitado' }}
+                  {{ creatingGuest() ? 'Creando…' : 'Crear y añadir' }}
                 </button>
               </div>
             </div>
-          </div>
-        }
 
-        <!-- Quién pagó -->
-        <div>
-          <span class="block text-sm font-medium text-stone-700">¿Quién pagó?</span>
-          <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              (click)="setPayer('me')"
-              [class.border-emerald-700]="payer() === 'me'"
-              [class.bg-emerald-50]="payer() === 'me'"
-              [class.text-emerald-950]="payer() === 'me'"
-              class="min-h-12 rounded-xl border border-stone-300 px-4 py-2.5 text-left transition cursor-pointer"
-            >
-              <p class="text-sm font-semibold">Pagué yo</p>
-              <p class="text-xs text-stone-600">La otra persona me debe</p>
-            </button>
+            <!-- Filas de participantes -->
+            <div class="space-y-3">
+              @for (p of groupParticipants(); track p.kind + ':' + p.id; let idx = $index) {
+                <article class="rounded-xl border border-stone-200 bg-white p-3.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="truncate text-sm font-semibold text-stone-900">{{ p.display_name }}</span>
+                      @if (p.isSelf) {
+                        <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">
+                          Tú
+                        </span>
+                      } @else if (p.kind === 'guest') {
+                        <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                          Invitado
+                        </span>
+                      }
+                    </div>
 
-            <button
-              type="button"
-              (click)="setPayer('counterparty')"
-              [class.border-emerald-700]="payer() === 'counterparty'"
-              [class.bg-emerald-50]="payer() === 'counterparty'"
-              [class.text-emerald-950]="payer() === 'counterparty'"
-              class="min-h-12 rounded-xl border border-stone-300 px-4 py-2.5 text-left transition cursor-pointer"
-            >
-              <p class="text-sm font-semibold">Pagó la otra persona</p>
-              <p class="text-xs text-stone-600">Yo le debo</p>
-            </button>
-          </div>
-        </div>
+                    @if (!p.isSelf) {
+                      <button
+                        type="button"
+                        (click)="removeGroupParticipant(idx)"
+                        class="text-xs font-medium text-red-700 hover:underline cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    }
+                  </div>
 
-        <!-- Monto y fecha -->
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label for="amount" class="block text-sm font-medium text-stone-700">Monto (USD)</label>
-            <input
-              id="amount"
-              type="text"
-              inputmode="decimal"
-              appDecimalInput
-              formControlName="amount"
-              placeholder="12.50"
-              class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium tabular-nums text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-            />
-            @if (form.controls.amount.touched && form.controls.amount.invalid) {
-              <p class="mt-1 text-xs text-red-700">Ingresa un monto positivo (ej. 12.50).</p>
+                  <div
+                    class="mt-3 grid grid-cols-1 gap-3"
+                    [class.sm:grid-cols-2]="splitMode() !== 'equal'"
+                  >
+                    <div>
+                      <label [attr.for]="'paid_' + idx" class="block text-xs font-medium text-stone-600">
+                        Pagó (USD)
+                      </label>
+                      <input
+                        [id]="'paid_' + idx"
+                        type="text"
+                        inputmode="decimal"
+                        appDecimalInput
+                        [value]="p.paid_amount"
+                        (input)="updateParticipantField(idx, 'paid_amount', $any($event.target).value)"
+                        placeholder="0.00"
+                        class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
+                      />
+                    </div>
+
+                    @if (splitMode() === 'custom') {
+                      <div>
+                        <label [attr.for]="'share_' + idx" class="block text-xs font-medium text-stone-600">
+                          Cuota asignada (USD)
+                        </label>
+                        <input
+                          [id]="'share_' + idx"
+                          type="text"
+                          inputmode="decimal"
+                          appDecimalInput
+                          [value]="p.share_amount"
+                          (input)="updateParticipantField(idx, 'share_amount', $any($event.target).value)"
+                          placeholder="0.00"
+                          class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
+                        />
+                      </div>
+                    } @else if (splitMode() === 'percentage') {
+                      <div>
+                        <label [attr.for]="'pct_' + idx" class="block text-xs font-medium text-stone-600">
+                          Porcentaje (%)
+                        </label>
+                        <input
+                          [id]="'pct_' + idx"
+                          type="text"
+                          inputmode="decimal"
+                          appDecimalInput
+                          [value]="p.share_percentage"
+                          (input)="updateParticipantField(idx, 'share_percentage', $any($event.target).value)"
+                          placeholder="25.00"
+                          class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
+                        />
+                      </div>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+
+            @if (splitMode() === 'custom') {
+              <p class="text-xs text-stone-600">
+                Suma de cuotas: <strong>{{ groupTotalCustomShares() | money: 'USD' }}</strong> /
+                Total pagado: <strong>{{ groupTotalPaid() | money: 'USD' }}</strong>
+              </p>
+            } @else if (splitMode() === 'percentage') {
+              <p class="text-xs text-stone-600">
+                Suma de porcentajes: <strong>{{ groupTotalPercentage().toFixed(2) }}%</strong> / 100.00%
+              </p>
             }
-          </div>
 
-          <div>
-            <label for="expense_date" class="block text-sm font-medium text-stone-700">Fecha</label>
-            <input
-              id="expense_date"
-              type="date"
-              formControlName="expense_date"
-              class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-            />
-          </div>
-        </div>
+            <div class="flex justify-end pt-1">
+              <button
+                type="button"
+                (click)="onPreviewGroup()"
+                [disabled]="previewingGroup()"
+                class="inline-flex min-h-11 items-center justify-center rounded-xl border border-emerald-800 bg-white px-5 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-50 disabled:opacity-50 cursor-pointer"
+              >
+                {{ previewingGroup() ? 'Calculando…' : 'Calcular vista previa' }}
+              </button>
+            </div>
+          </section>
 
-        <!-- Concepto y nota -->
-        <div>
-          <label for="title" class="block text-sm font-medium text-stone-700">Concepto</label>
-          <input
-            id="title"
-            type="text"
-            formControlName="title"
-            placeholder="Ej. Almuerzo, Uber, entradas de cine"
-            class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-          />
-          @if (form.controls.title.touched && form.controls.title.invalid) {
-            <p class="mt-1 text-xs text-red-700">Ingresa el concepto del gasto.</p>
+          <!-- Vista previa de liquidación -->
+          @if (groupPreview(); as prev) {
+            <section class="rounded-2xl border border-emerald-300 bg-emerald-50/40 p-5 shadow-xs sm:p-6 space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-base font-semibold text-emerald-950">Vista previa de liquidación</h2>
+                  <p class="text-xs text-emerald-900/80">
+                    Revisa cuotas, balances y las deudas que se generarán al confirmar.
+                  </p>
+                </div>
+                <span class="text-base font-bold tabular-nums text-emerald-900">
+                  {{ prev.total_amount | money: prev.currency }}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                @for (item of prev.participants; track item.display_name + $index) {
+                  <div class="rounded-xl border border-emerald-200/80 bg-white p-3 text-xs">
+                    <div class="flex items-center justify-between">
+                      <span class="font-semibold text-stone-900">{{ item.display_name }}</span>
+                      <span
+                        class="font-bold tabular-nums"
+                        [class.text-emerald-800]="asNumber(item.balance) > 0"
+                        [class.text-rose-700]="asNumber(item.balance) < 0"
+                        [class.text-stone-600]="asNumber(item.balance) === 0"
+                      >
+                        {{ asNumber(item.balance) > 0 ? '+' : '' }}{{ item.balance | money: prev.currency }}
+                      </span>
+                    </div>
+                    <p class="mt-1 text-stone-600">
+                      Pagó {{ item.paid_amount | money: prev.currency }} · Cuota {{ item.share_amount | money: prev.currency }}
+                    </p>
+                  </div>
+                }
+              </div>
+
+              <div class="rounded-xl border border-stone-200 bg-white p-4">
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-stone-500">
+                  Deudas que se crearán ({{ prev.transfers.length }})
+                </h3>
+                @if (prev.transfers.length === 0) {
+                  <p class="mt-2 text-sm text-stone-600">
+                    Todos están equilibrados; esta salida no genera deudas pendientes.
+                  </p>
+                } @else {
+                  <ul class="mt-2 divide-y divide-stone-100">
+                    @for (t of prev.transfers; track $index) {
+                      <li class="flex items-center justify-between py-2 text-sm">
+                        <span>
+                          <strong class="font-semibold text-stone-900">{{ t.debtor_display_name }}</strong>
+                          debe a
+                          <strong class="font-semibold text-stone-900">{{ t.creditor_display_name }}</strong>
+                        </span>
+                        <span class="font-bold tabular-nums text-emerald-900">
+                          {{ t.amount | money: prev.currency }}
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  (click)="groupPreview.set(null)"
+                  class="min-h-11 rounded-xl border border-stone-300 bg-white px-5 text-sm font-medium text-stone-700 cursor-pointer"
+                >
+                  Editar datos
+                </button>
+                <button
+                  type="button"
+                  (click)="onConfirmGroupExpense()"
+                  [disabled]="submitting()"
+                  class="min-h-11 rounded-xl bg-emerald-800 px-6 text-sm font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                >
+                  {{ submitting() ? 'Confirmando…' : 'Confirmar salida y generar deudas' }}
+                </button>
+              </div>
+            </section>
           }
         </div>
-
-        <div>
-          <label for="description" class="block text-sm font-medium text-stone-700">
-            Nota opcional
-          </label>
-          <textarea
-            id="description"
-            rows="2"
-            formControlName="description"
-            placeholder="Detalle adicional (opcional)"
-            class="mt-1.5 block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
-          ></textarea>
-        </div>
-
-        <!-- Resumen previo -->
-        @if (previewSummary(); as summary) {
-          <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-950">
-            {{ summary }}
-          </div>
-        }
-
-        <div class="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
-          <a
-            routerLink="/dashboard"
-            class="inline-flex min-h-11 items-center justify-center rounded-xl border border-stone-300 px-5 text-sm font-medium text-stone-700 hover:bg-stone-50"
-          >
-            Cancelar
-          </a>
-          <button
-            type="submit"
-            [disabled]="submitting()"
-            class="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-800 px-6 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
-          >
-            {{ submitting() ? 'Guardando…' : 'Guardar gasto' }}
-          </button>
-        </div>
-      </form>
+      }
     </div>
   `,
 })
 export class NewExpensePageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly authService = inject(AuthService);
   private readonly financeService = inject(FinanceService);
   private readonly router = inject(Router);
 
+  protected readonly mode = signal<'individual' | 'group'>('individual');
   protected readonly users = signal<UserDirectoryItem[]>([]);
   protected readonly guests = signal<GuestItem[]>([]);
   protected readonly loadingPeople = signal(true);
@@ -259,6 +661,17 @@ export class NewExpensePageComponent implements OnInit {
   protected readonly creatingGuest = signal(false);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  // Group outing state
+  protected readonly groupTitle = signal('');
+  protected readonly groupDescription = signal('');
+  protected readonly groupDate = signal(this.todayIso());
+  protected readonly splitMode = signal<SplitMode>('equal');
+  protected readonly groupParticipants = signal<GroupParticipantRow[]>([]);
+  protected readonly selectedGroupUserId = signal('');
+  protected readonly selectedGroupGuestId = signal('');
+  protected readonly previewingGroup = signal(false);
+  protected readonly groupPreview = signal<GroupExpensePreviewResponse | null>(null);
 
   protected readonly form = this.fb.nonNullable.group({
     counterparty_id: ['', [Validators.required]],
@@ -290,8 +703,55 @@ export class NewExpensePageComponent implements OnInit {
       : `Le deberás ${formatted} a ${name}.`;
   });
 
+  protected readonly availableGroupUsers = computed(() => {
+    const existing = new Set(
+      this.groupParticipants()
+        .filter((p) => p.kind === 'user')
+        .map((p) => p.id),
+    );
+    return this.users().filter((u) => !existing.has(u.id));
+  });
+
+  protected readonly availableGroupGuests = computed(() => {
+    const existing = new Set(
+      this.groupParticipants()
+        .filter((p) => p.kind === 'guest')
+        .map((p) => p.id),
+    );
+    return this.guests().filter((g) => !g.linked_user_id && !existing.has(g.id));
+  });
+
+  protected readonly groupTotalPaid = computed(() =>
+    this.groupParticipants().reduce((acc, p) => acc + (Number.parseFloat(p.paid_amount) || 0), 0),
+  );
+
+  protected readonly groupTotalCustomShares = computed(() =>
+    this.groupParticipants().reduce((acc, p) => acc + (Number.parseFloat(p.share_amount) || 0), 0),
+  );
+
+  protected readonly groupTotalPercentage = computed(() =>
+    this.groupParticipants().reduce(
+      (acc, p) => acc + (Number.parseFloat(p.share_percentage) || 0),
+      0,
+    ),
+  );
+
   ngOnInit(): void {
+    this.initSelfParticipant();
     this.loadPeople();
+  }
+
+  protected asNumber(value: string): number {
+    return Number.parseFloat(value) || 0;
+  }
+
+  protected setMode(next: 'individual' | 'group'): void {
+    this.mode.set(next);
+    this.error.set(null);
+    this.groupPreview.set(null);
+    if (next === 'group' && this.groupParticipants().length === 0) {
+      this.initSelfParticipant();
+    }
   }
 
   protected setCounterpartyType(type: 'user' | 'guest'): void {
@@ -308,7 +768,88 @@ export class NewExpensePageComponent implements OnInit {
     this.newGuestName.set((event.target as HTMLInputElement).value);
   }
 
-  protected onQuickCreateGuest(): void {
+  protected onGroupTitleInput(event: Event): void {
+    this.groupTitle.set((event.target as HTMLInputElement).value);
+    this.groupPreview.set(null);
+  }
+
+  protected onGroupDateChange(event: Event): void {
+    this.groupDate.set((event.target as HTMLInputElement).value);
+    this.groupPreview.set(null);
+  }
+
+  protected onGroupDescriptionInput(event: Event): void {
+    this.groupDescription.set((event.target as HTMLInputElement).value);
+    this.groupPreview.set(null);
+  }
+
+  protected setSplitMode(next: SplitMode): void {
+    this.splitMode.set(next);
+    this.groupPreview.set(null);
+    this.error.set(null);
+  }
+
+  protected addSelectedGroupUser(): void {
+    const userId = this.selectedGroupUserId();
+    const found = this.users().find((u) => u.id === userId);
+    if (!found) {
+      return;
+    }
+    this.groupParticipants.update((rows) => [
+      ...rows,
+      {
+        kind: 'user',
+        id: found.id,
+        display_name: found.display_name,
+        isSelf: false,
+        paid_amount: '0',
+        share_amount: '',
+        share_percentage: '',
+      },
+    ]);
+    this.selectedGroupUserId.set('');
+    this.groupPreview.set(null);
+  }
+
+  protected addSelectedGroupGuest(): void {
+    const guestId = this.selectedGroupGuestId();
+    const found = this.guests().find((g) => g.id === guestId);
+    if (!found) {
+      return;
+    }
+    this.groupParticipants.update((rows) => [
+      ...rows,
+      {
+        kind: 'guest',
+        id: found.id,
+        display_name: found.display_name,
+        isSelf: false,
+        paid_amount: '0',
+        share_amount: '',
+        share_percentage: '',
+      },
+    ]);
+    this.selectedGroupGuestId.set('');
+    this.groupPreview.set(null);
+  }
+
+  protected removeGroupParticipant(index: number): void {
+    this.groupParticipants.update((rows) => rows.filter((_, i) => i !== index));
+    this.groupPreview.set(null);
+  }
+
+  protected updateParticipantField(
+    index: number,
+    field: 'paid_amount' | 'share_amount' | 'share_percentage',
+    value: string,
+  ): void {
+    this.groupParticipants.update((rows) =>
+      rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)),
+    );
+    this.groupPreview.set(null);
+  }
+
+  protected onQuickCreateGuest(addToGroup = false): void {
     const name = this.newGuestName().trim();
     if (!name) {
       return;
@@ -319,13 +860,70 @@ export class NewExpensePageComponent implements OnInit {
     this.financeService.createGuest(name).subscribe({
       next: (created) => {
         this.guests.update((list) => [created, ...list]);
-        this.form.controls.counterparty_id.setValue(created.id);
+        if (addToGroup) {
+          this.groupParticipants.update((rows) => [
+            ...rows,
+            {
+              kind: 'guest',
+              id: created.id,
+              display_name: created.display_name,
+              isSelf: false,
+              paid_amount: '0',
+              share_amount: '',
+              share_percentage: '',
+            },
+          ]);
+          this.groupPreview.set(null);
+        } else {
+          this.form.controls.counterparty_id.setValue(created.id);
+        }
         this.newGuestName.set('');
         this.creatingGuest.set(false);
       },
       error: (err: unknown) => {
         this.creatingGuest.set(false);
         this.error.set(this.extractError(err, 'No se pudo crear el invitado.'));
+      },
+    });
+  }
+
+  protected onPreviewGroup(): void {
+    this.error.set(null);
+    const payload = this.buildGroupPayload();
+    if (!payload) {
+      return;
+    }
+
+    this.previewingGroup.set(true);
+    this.financeService.previewGroupExpense(payload).subscribe({
+      next: (preview) => {
+        this.previewingGroup.set(false);
+        this.groupPreview.set(preview);
+      },
+      error: (err: unknown) => {
+        this.previewingGroup.set(false);
+        this.groupPreview.set(null);
+        this.error.set(this.extractError(err, 'No se pudo calcular la liquidación.'));
+      },
+    });
+  }
+
+  protected onConfirmGroupExpense(): void {
+    this.error.set(null);
+    const payload = this.buildGroupPayload();
+    if (!payload) {
+      return;
+    }
+
+    this.submitting.set(true);
+    this.financeService.createGroupExpense(payload).subscribe({
+      next: (created) => {
+        this.submitting.set(false);
+        void this.router.navigate(['/outings', created.id]);
+      },
+      error: (err: unknown) => {
+        this.submitting.set(false);
+        this.error.set(this.extractError(err, 'No se pudo confirmar la salida grupal.'));
       },
     });
   }
@@ -368,6 +966,58 @@ export class NewExpensePageComponent implements OnInit {
           this.error.set(this.extractError(err, 'No se pudo guardar el gasto.'));
         },
       });
+  }
+
+  private buildGroupPayload(): CreateGroupExpensePayload | null {
+    const title = this.groupTitle().trim();
+    if (!title) {
+      this.error.set('Ingresa el nombre o concepto de la salida.');
+      return null;
+    }
+
+    const rows = this.groupParticipants();
+    if (rows.length < 2) {
+      this.error.set('Agrega al menos un participante adicional para registrar una salida grupal.');
+      return null;
+    }
+
+    const mode = this.splitMode();
+    return {
+      title,
+      description: this.groupDescription().trim() || null,
+      currency: 'USD',
+      expense_date: this.groupDate(),
+      split_mode: mode,
+      participants: rows.map((row) => ({
+        kind: row.kind,
+        id: row.id,
+        paid_amount: (Number.parseFloat(row.paid_amount) || 0).toFixed(2),
+        share_amount:
+          mode === 'custom' ? (Number.parseFloat(row.share_amount) || 0).toFixed(2) : null,
+        share_percentage:
+          mode === 'percentage'
+            ? (Number.parseFloat(row.share_percentage) || 0).toFixed(2)
+            : null,
+      })),
+    };
+  }
+
+  private initSelfParticipant(): void {
+    const me = this.authService.user();
+    if (!me) {
+      return;
+    }
+    this.groupParticipants.set([
+      {
+        kind: 'user',
+        id: me.id,
+        display_name: me.display_name,
+        isSelf: true,
+        paid_amount: '',
+        share_amount: '',
+        share_percentage: '',
+      },
+    ]);
   }
 
   private loadPeople(): void {

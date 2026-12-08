@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { HistoryItem, HistoryStatus } from '../../core/models/finance.model';
+import { GroupOutingSummary, HistoryItem, HistoryStatus } from '../../core/models/finance.model';
 import { FinanceService } from '../../core/services/finance.service';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
@@ -104,6 +104,35 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
         </div>
       }
 
+      @if (category() === 'group' && outings().length > 0) {
+        <section class="space-y-2.5" aria-label="Resumen de salidas grupales">
+          <h2 class="text-sm font-semibold text-stone-800">Salidas grupales ({{ outings().length }})</h2>
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            @for (out of outings(); track out.id) {
+              <a
+                [routerLink]="['/outings', out.id]"
+                class="block rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-xs transition hover:border-emerald-400"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-stone-900">{{ out.title }}</p>
+                    <p class="mt-0.5 text-xs text-stone-600">
+                      {{ out.participant_count }} participantes · {{ out.expense_date }}
+                    </p>
+                  </div>
+                  <p class="shrink-0 text-sm font-bold tabular-nums text-emerald-900">
+                    {{ out.total_amount | money: out.currency }}
+                  </p>
+                </div>
+                <p class="mt-2 text-xs text-stone-500">
+                  Aportaste {{ out.my_paid_amount | money: out.currency }} · Tu cuota {{ out.my_share_amount | money: out.currency }}
+                </p>
+              </a>
+            }
+          </div>
+        </section>
+      }
+
       @if (loading()) {
         <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
           Cargando movimientos…
@@ -204,6 +233,7 @@ export class HistoryPageComponent implements OnInit {
 
   protected readonly loading = signal(true);
   protected readonly items = signal<HistoryItem[]>([]);
+  protected readonly outings = signal<GroupOutingSummary[]>([]);
   protected readonly error = signal<string | null>(null);
 
   protected readonly category = signal<'all' | 'individual' | 'group'>('all');
@@ -214,6 +244,10 @@ export class HistoryPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadHistory();
+    this.financeService.getGroupOutings().subscribe({
+      next: (res) => this.outings.set(res.items),
+      error: () => this.outings.set([]),
+    });
   }
 
   protected statusLabel(status: HistoryStatus): string {

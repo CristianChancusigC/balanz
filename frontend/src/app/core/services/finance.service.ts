@@ -3,12 +3,16 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import {
+  CreateGroupExpensePayload,
   CreateIndividualExpensePayload,
   CreatePaymentPayload,
   DashboardResponse,
   DebtDetail,
   DebtListResponse,
   ExpenseMutationResponse,
+  GroupExpensePreviewResponse,
+  GroupOutingDetail,
+  GroupOutingListResponse,
   GuestItem,
   GuestListResponse,
   HistoryListResponse,
@@ -59,6 +63,24 @@ export class FinanceService {
     payload: CreateIndividualExpensePayload,
   ): Observable<ExpenseMutationResponse> {
     return this.http.post<ExpenseMutationResponse>('/api/expenses/individual', payload);
+  }
+
+  previewGroupExpense(
+    payload: CreateGroupExpensePayload,
+  ): Observable<GroupExpensePreviewResponse> {
+    return this.http.post<GroupExpensePreviewResponse>('/api/expenses/group/preview', payload);
+  }
+
+  createGroupExpense(payload: CreateGroupExpensePayload): Observable<GroupOutingDetail> {
+    return this.http.post<GroupOutingDetail>('/api/expenses/group', payload);
+  }
+
+  getGroupOutings(): Observable<GroupOutingListResponse> {
+    return this.http.get<GroupOutingListResponse>('/api/expenses/group');
+  }
+
+  getGroupOutingDetail(expenseId: string): Observable<GroupOutingDetail> {
+    return this.http.get<GroupOutingDetail>(`/api/expenses/group/${expenseId}`);
   }
 
   cancelExpense(expenseId: string): Observable<MessageResponse> {
