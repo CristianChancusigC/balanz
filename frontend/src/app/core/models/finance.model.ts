@@ -181,3 +181,105 @@ export interface PendingConfirmationListResponse {
   items: PendingConfirmationItem[];
   total: number;
 }
+
+export type SplitMode = 'equal' | 'custom' | 'percentage';
+
+export interface GroupParticipantInput {
+  kind: 'user' | 'guest';
+  id: string;
+  paid_amount: string;
+  share_amount?: string | null;
+  share_percentage?: string | null;
+}
+
+export interface CreateGroupExpensePayload {
+  title: string;
+  description?: string | null;
+  currency?: string;
+  expense_date: string;
+  split_mode: SplitMode;
+  participants: GroupParticipantInput[];
+}
+
+export interface GroupParticipantBreakdown {
+  participant_id: string | null;
+  kind: 'user' | 'guest';
+  user_id: string | null;
+  guest_id: string | null;
+  display_name: string;
+  current_display_name: string;
+  is_guest_unlinked: boolean;
+  paid_amount: string;
+  share_amount: string;
+  balance: string;
+}
+
+export interface GroupTransferPreview {
+  debtor_display_name: string;
+  creditor_display_name: string;
+  debtor_kind: 'user' | 'guest';
+  creditor_kind: 'user' | 'guest';
+  amount: string;
+}
+
+export interface GroupExpensePreviewResponse {
+  total_amount: string;
+  currency: string;
+  split_mode: SplitMode;
+  participants: GroupParticipantBreakdown[];
+  transfers: GroupTransferPreview[];
+}
+
+export interface GroupOutingDebtItem {
+  id: string;
+  debtor_display_name: string;
+  creditor_display_name: string;
+  debtor_is_guest_unlinked: boolean;
+  creditor_is_guest_unlinked: boolean;
+  original_amount: string;
+  confirmed_paid: string;
+  pending_amount: string;
+  remaining_amount: string;
+  status: DebtStatus;
+  is_involving_me: boolean;
+  my_direction: DebtDirection | null;
+}
+
+export interface GroupOutingSummary {
+  id: string;
+  title: string;
+  description: string | null;
+  total_amount: string;
+  currency: string;
+  expense_date: string;
+  status: 'draft' | 'posted' | 'cancelled';
+  created_by: string;
+  participant_count: number;
+  debts_count: number;
+  open_debts_count: number;
+  my_paid_amount: string;
+  my_share_amount: string;
+  my_balance: string;
+  created_at: string;
+}
+
+export interface GroupOutingListResponse {
+  items: GroupOutingSummary[];
+  total: number;
+}
+
+export interface GroupOutingDetail {
+  id: string;
+  title: string;
+  description: string | null;
+  total_amount: string;
+  currency: string;
+  expense_date: string;
+  status: 'draft' | 'posted' | 'cancelled';
+  created_by: string;
+  cancelled_at: string | null;
+  can_cancel_expense: boolean;
+  participants: GroupParticipantBreakdown[];
+  debts: GroupOutingDebtItem[];
+  created_at: string;
+}
