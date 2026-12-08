@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.7  
+**Versión:** 1.8  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** MVP completo publicado en `main` (Fases 0–3); V1 — Fase 4 en implementación  
+**Estado:** MVP publicado en `main` (Fases 0–3); V1 — Fase 4 completada en `feat/phase-4-group-outings`  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -750,12 +750,13 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Pruebas automatizadas (`50` backend `pytest` + `11` frontend Vitest) y contratos API actualizados.
 - [x] Validado en Vercel + Neon y promovido a `develop` y `main`.
 
-### Fase 4 — Salidas grupales
-- Participantes.
-- Aportaciones y cuotas.
-- Vista previa.
-- Generación automática de deudas.
-- Historial de salidas.
+### Fase 4 — Salidas grupales *(Implementada en `feat/phase-4-group-outings`, lista para PR a `develop`)*
+- [x] Validación estricta de campos numéricos (`appDecimalInput`) para impedir letras y limitar a 2 decimales en todos los montos y porcentajes.
+- [x] Motor exacto de reparto (`equal`, `custom`, `percentage`) con redondeo determinista a centavos (Opción A) y minimización de transferencias con `Decimal`.
+- [x] Endpoints de salidas grupales sin grupos permanentes obligatorios: `POST /api/expenses/group/preview`, `POST /api/expenses/group`, `GET /api/expenses/group` y `GET /api/expenses/group/{expense_id}` (con aislamiento estricto de privacidad e integración nativa con abonos de Fase 3 y cancelación lógica).
+- [x] Frontend Angular 21: selector **Entre personas / Salida grupal** en `/expenses/new`, gestión de participantes (usuarios + invitados + creación rápida inline), vista previa antes de confirmar, detalle dedicado `/outings/:id` e historial de salidas en `/history`.
+- [x] Pruebas automatizadas (`53` pruebas backend `pytest` de motor/API/privacidad/pagos + `15` pruebas frontend Vitest de directiva numérica, creación con vista previa y detalle de salida) y contratos API actualizados.
+- [ ] Validación en Vercel Preview y promoción por PR a `develop`.
 
 ### Fase 5 — Estadísticas y pulido
 - Dashboard ampliado.

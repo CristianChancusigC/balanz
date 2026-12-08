@@ -1,8 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
+import { AuthService } from '../../core/services/auth.service';
 import { NewExpensePageComponent } from './new-expense-page.component';
 
 describe('NewExpensePageComponent', () => {
@@ -11,7 +13,25 @@ describe('NewExpensePageComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [NewExpensePageComponent],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: {
+            user: signal({
+              id: 'u-1',
+              email: 'cristian@balanz.local',
+              username: 'cristian',
+              display_name: 'Cristian',
+              role: 'member',
+              is_active: true,
+              created_at: '2026-12-08T10:00:00Z',
+            }),
+          },
+        },
+      ],
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
@@ -79,6 +99,159 @@ describe('NewExpensePageComponent', () => {
       expense_id: 'exp-1',
       status: 'posted',
       debt: { id: 'debt-1' },
+    });
+  });
+
+  it('previews and confirms a group outing with participants and generated transfers', async () => {
+    const fixture = TestBed.createComponent(NewExpensePageComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/users/directory').flush({
+      items: [{ id: 'u-2', username: 'david', display_name: 'David' }],
+      total: 1,
+    });
+    httpMock.expectOne('/api/guests').flush({
+      items: [
+        {
+          id: 'g-1',
+          display_name: 'Mateo',
+          created_by: 'u-1',
+          linked_user_id: null,
+          linked_user_username: null,
+          linked_user_display_name: null,
+          linked_at: null,
+          created_at: '2026-12-08T12:00:00Z',
+        },
+      ],
+      total: 1,
+    });
+
+    const component = fixture.componentInstance as unknown as {
+      setMode: (m: 'individual' | 'group') => void;
+      groupTitle: { set: (v: string) => void };
+      groupDate: { set: (v: string) => void };
+      selectedGroupUserId: { set: (v: string) => void };
+      selectedGroupGuestId: { set: (v: string) => void };
+      addSelectedGroupUser: () => void;
+      addSelectedGroupGuest: () => void;
+      updateParticipantField: (
+        index: number,
+        field: 'paid_amount' | 'share_amount' | 'share_percentage',
+        value: string,
+      ) => void;
+      onPreviewGroup: () => void;
+      onConfirmGroupExpense: () => void;
+    };
+
+    component.setMode('group');
+    component.groupTitle.set('Cena grupal');
+    component.groupDate.set('2026-12-08');
+    component.selectedGroupUserId.set('u-2');
+    component.addSelectedGroupUser();
+    component.selectedGroupGuestId.set('g-1');
+    component.addSelectedGroupGuest();
+
+    component.updateParticipantField(0, 'paid_amount', '30');
+    component.updateParticipantField(1, 'paid_amount', '0');
+    component.updateParticipantField(2, 'paid_amount', '0');
+
+    component.onPreviewGroup();
+
+    const previewReq = httpMock.expectOne('/api/expenses/group/preview');
+    expect(previewReq.request.method).toBe('POST');
+    expect(previewReq.request.body).toEqual({
+      title: 'Cena grupal',
+      description: null,
+      currency: 'USD',
+      expense_date: '2026-12-08',
+      split_mode: 'equal',
+      participants: [
+        { kind: 'user', id: 'u-1', paid_amount: '30.00', share_amount: null, share_percentage: null },
+        { kind: 'user', id: 'u-2', paid_amount: '0.00', share_amount: null, share_percentage: null },
+        { kind: 'guest', id: 'g-1', paid_amount: '0.00', share_amount: null, share_percentage: null },
+      ],
+    });
+
+    previewReq.flush({
+      title: 'Cena grupal',
+      currency: 'USD',
+      expense_date: '2026-12-08',
+      split_mode: 'equal',
+      total_amount: '30.00',
+      participants: [
+        {
+          kind: 'user',
+          id: 'u-1',
+          display_name: 'Cristian',
+          paid_amount: '30.00',
+          share_amount: '10.00',
+          balance: '20.00',
+        },
+        {
+          kind: 'user',
+          id: 'u-2',
+          display_name: 'David',
+          paid_amount: '0.00',
+          share_amount: '10.00',
+          balance: '-10.00',
+        },
+        {
+          kind: 'guest',
+          id: 'g-1',
+          display_name: 'Mateo',
+          paid_amount: '0.00',
+          share_amount: '10.00',
+          balance: '-10.00',
+        },
+      ],
+      transfers: [
+        {
+          debtor_kind: 'user',
+          debtor_id: 'u-2',
+          debtor_display_name: 'David',
+          creditor_kind: 'user',
+          creditor_id: 'u-1',
+          creditor_display_name: 'Cristian',
+          amount: '10.00',
+        },
+        {
+          debtor_kind: 'guest',
+          debtor_id: 'g-1',
+          debtor_display_name: 'Mateo',
+          creditor_kind: 'user',
+          creditor_id: 'u-1',
+          creditor_display_name: 'Cristian',
+          amount: '10.00',
+        },
+      ],
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Vista previa de liquidación');
+    expect(text).toContain('David');
+    expect(text).toContain('Mateo');
+    expect(text).toContain('USD 10.00');
+
+    component.onConfirmGroupExpense();
+    const createReq = httpMock.expectOne('/api/expenses/group');
+    expect(createReq.request.method).toBe('POST');
+    createReq.flush({
+      id: 'outing-99',
+      title: 'Cena grupal',
+      description: null,
+      currency: 'USD',
+      total_amount: '30.00',
+      expense_date: '2026-12-08',
+      status: 'posted',
+      created_by: 'u-1',
+      created_at: '2026-12-08T15:00:00Z',
+      cancelled_at: null,
+      can_cancel_expense: true,
+      participants: [],
+      debts: [],
     });
   });
 });
