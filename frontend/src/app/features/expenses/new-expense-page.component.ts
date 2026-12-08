@@ -316,6 +316,80 @@ interface GroupParticipantRow {
               </div>
             </div>
 
+            <!-- Total de la factura y modalidad de pago -->
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label for="group_total_bill" class="block text-sm font-medium text-stone-700">
+                  Valor total de la factura (USD)
+                </label>
+                <input
+                  id="group_total_bill"
+                  type="text"
+                  inputmode="decimal"
+                  appDecimalInput
+                  [value]="groupTotalBill()"
+                  (input)="onGroupTotalBillInput($event)"
+                  placeholder="55.00"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-semibold tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
+
+              <div>
+                <span class="block text-sm font-medium text-stone-700">¿Cómo se pagó la cuenta?</span>
+                <div
+                  class="mt-1.5 grid grid-cols-2 gap-1.5 rounded-xl bg-stone-100 p-1"
+                  role="group"
+                  aria-label="Modalidad de pago de la factura"
+                >
+                  <button
+                    type="button"
+                    (click)="setGroupPaymentMode('single')"
+                    [attr.aria-pressed]="groupPaymentMode() === 'single'"
+                    [class.bg-white]="groupPaymentMode() === 'single'"
+                    [class.text-emerald-900]="groupPaymentMode() === 'single'"
+                    [class.shadow-xs]="groupPaymentMode() === 'single'"
+                    class="min-h-9 rounded-lg px-2 text-xs font-semibold text-stone-600 transition cursor-pointer"
+                  >
+                    Pagó una persona
+                  </button>
+                  <button
+                    type="button"
+                    (click)="setGroupPaymentMode('multiple')"
+                    [attr.aria-pressed]="groupPaymentMode() === 'multiple'"
+                    [class.bg-white]="groupPaymentMode() === 'multiple'"
+                    [class.text-emerald-900]="groupPaymentMode() === 'multiple'"
+                    [class.shadow-xs]="groupPaymentMode() === 'multiple'"
+                    class="min-h-9 rounded-lg px-2 text-xs font-semibold text-stone-600 transition cursor-pointer"
+                  >
+                    Pagaron por partes
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            @if (groupPaymentMode() === 'single') {
+              <div>
+                <label for="group_single_payer" class="block text-sm font-medium text-stone-700">
+                  ¿Quién pagó toda la factura?
+                </label>
+                <select
+                  id="group_single_payer"
+                  [value]="singlePayerKey()"
+                  (change)="onSinglePayerChange($event)"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                >
+                  @for (p of groupParticipants(); track participantKey(p)) {
+                    <option [value]="participantKey(p)">
+                      {{ p.display_name }}{{ p.isSelf ? ' (Tú)' : p.kind === 'guest' ? ' (Invitado)' : '' }}
+                    </option>
+                  }
+                </select>
+                <p class="mt-1 text-xs text-stone-500">
+                  Se asigna todo el total a esta persona automáticamente. Si pagó otra persona, agrégala en Participantes para elegirla aquí.
+                </p>
+              </div>
+            }
+
             <div>
               <label for="group_description" class="block text-sm font-medium text-stone-700">
                 Nota opcional
@@ -376,16 +450,47 @@ interface GroupParticipantRow {
                   Participantes ({{ groupParticipants().length }})
                 </h2>
                 <p class="text-xs text-stone-600">
-                  Indica cuánto aportó cada persona. El total se calcula sumando las aportaciones.
+                  @if (groupPaymentMode() === 'single') {
+                    Añade a quienes compartieron la salida; el valor de la factura se asigna a quien pagó.
+                  } @else {
+                    Indica cuánto aportó cada persona hasta completar el valor de la factura.
+                  }
                 </p>
               </div>
               <div class="text-right">
-                <p class="text-xs text-stone-500">Total pagado</p>
+                <p class="text-xs text-stone-500">
+                  {{ groupBillNumber() > 0 && groupPaymentMode() === 'single' ? 'Total factura' : 'Total pagado' }}
+                </p>
                 <p class="text-base font-bold tabular-nums text-emerald-800">
-                  {{ groupTotalPaid() | money: 'USD' }}
+                  {{ (groupPaymentMode() === 'single' ? groupBillNumber() : groupTotalPaid()) | money: 'USD' }}
                 </p>
               </div>
             </div>
+
+            @if (groupPaymentMode() === 'multiple' && groupBillNumber() > 0) {
+              <div
+                class="rounded-xl border px-3.5 py-2.5 text-xs font-medium"
+                [class.border-emerald-200]="groupBillDelta() === 0"
+                [class.bg-emerald-50]="groupBillDelta() === 0"
+                [class.text-emerald-900]="groupBillDelta() === 0"
+                [class.border-amber-200]="groupBillDelta() > 0"
+                [class.bg-amber-50]="groupBillDelta() > 0"
+                [class.text-amber-900]="groupBillDelta() > 0"
+                [class.border-red-200]="groupBillDelta() < 0"
+                [class.bg-red-50]="groupBillDelta() < 0"
+                [class.text-red-800]="groupBillDelta() < 0"
+              >
+                @if (groupBillDelta() === 0) {
+                  ✓ Los aportes coinciden exactamente con el total de la factura ({{ groupBillNumber() | money: 'USD' }}).
+                } @else if (groupBillDelta() > 0) {
+                  Asignado: {{ groupTotalPaid() | money: 'USD' }} de {{ groupBillNumber() | money: 'USD' }} ·
+                  <strong>Faltan {{ groupBillDelta() | money: 'USD' }}</strong> por asignar.
+                } @else {
+                  Asignado: {{ groupTotalPaid() | money: 'USD' }} de {{ groupBillNumber() | money: 'USD' }} ·
+                  <strong>Supera la factura por {{ (-groupBillDelta()) | money: 'USD' }}</strong>.
+                }
+              </div>
+            }
 
             <!-- Agregar usuario o invitado -->
             <div class="grid grid-cols-1 gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5 sm:grid-cols-2">
@@ -481,60 +586,92 @@ interface GroupParticipantRow {
                     }
                   </div>
 
-                  <div
-                    class="mt-3 grid grid-cols-1 gap-3"
-                    [class.sm:grid-cols-2]="splitMode() !== 'equal'"
-                  >
-                    <div>
-                      <label [attr.for]="'paid_' + idx" class="block text-xs font-medium text-stone-600">
-                        Pagó (USD)
-                      </label>
-                      <input
-                        [id]="'paid_' + idx"
-                        type="text"
-                        inputmode="decimal"
-                        appDecimalInput
-                        [value]="p.paid_amount"
-                        (input)="updateParticipantField(idx, 'paid_amount', $any($event.target).value)"
-                        placeholder="0.00"
-                        class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
-                      />
+                  @if (groupPaymentMode() === 'single') {
+                    <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      @if (participantKey(p) === singlePayerKey()) {
+                        <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-900">
+                          Pagó toda la factura ({{ groupBillNumber() | money: 'USD' }})
+                        </span>
+                      } @else {
+                        <span class="text-stone-500">Aportó USD 0.00</span>
+                      }
+                      @if (splitMode() === 'equal' && groupBillNumber() > 0 && groupParticipants().length > 0) {
+                        <span class="text-stone-600 tabular-nums">
+                          Cuota aprox. {{ (groupBillNumber() / groupParticipants().length) | money: 'USD' }}
+                        </span>
+                      }
                     </div>
+                  }
 
-                    @if (splitMode() === 'custom') {
-                      <div>
-                        <label [attr.for]="'share_' + idx" class="block text-xs font-medium text-stone-600">
-                          Cuota asignada (USD)
-                        </label>
-                        <input
-                          [id]="'share_' + idx"
-                          type="text"
-                          inputmode="decimal"
-                          appDecimalInput
-                          [value]="p.share_amount"
-                          (input)="updateParticipantField(idx, 'share_amount', $any($event.target).value)"
-                          placeholder="0.00"
-                          class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
-                        />
-                      </div>
-                    } @else if (splitMode() === 'percentage') {
-                      <div>
-                        <label [attr.for]="'pct_' + idx" class="block text-xs font-medium text-stone-600">
-                          Porcentaje (%)
-                        </label>
-                        <input
-                          [id]="'pct_' + idx"
-                          type="text"
-                          inputmode="decimal"
-                          appDecimalInput
-                          [value]="p.share_percentage"
-                          (input)="updateParticipantField(idx, 'share_percentage', $any($event.target).value)"
-                          placeholder="25.00"
-                          class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
-                        />
-                      </div>
-                    }
-                  </div>
+                  @if (groupPaymentMode() === 'multiple' || splitMode() !== 'equal') {
+                    <div
+                      class="mt-3 grid grid-cols-1 gap-3"
+                      [class.sm:grid-cols-2]="groupPaymentMode() === 'multiple' && splitMode() !== 'equal'"
+                    >
+                      @if (groupPaymentMode() === 'multiple') {
+                        <div>
+                          <div class="flex items-center justify-between gap-2">
+                            <label [attr.for]="'paid_' + idx" class="block text-xs font-medium text-stone-600">
+                              Pagó (USD)
+                            </label>
+                            @if (groupBillDelta() > 0) {
+                              <button
+                                type="button"
+                                (click)="assignRemainingToParticipant(idx)"
+                                class="text-[11px] font-semibold text-emerald-800 hover:underline cursor-pointer"
+                              >
+                                + Asignar restante ({{ groupBillDelta() | money: 'USD' }})
+                              </button>
+                            }
+                          </div>
+                          <input
+                            [id]="'paid_' + idx"
+                            type="text"
+                            inputmode="decimal"
+                            appDecimalInput
+                            [value]="p.paid_amount"
+                            (input)="updateParticipantField(idx, 'paid_amount', $any($event.target).value)"
+                            placeholder="0.00"
+                            class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
+                          />
+                        </div>
+                      }
+
+                      @if (splitMode() === 'custom') {
+                        <div>
+                          <label [attr.for]="'share_' + idx" class="block text-xs font-medium text-stone-600">
+                            Cuota asignada (USD)
+                          </label>
+                          <input
+                            [id]="'share_' + idx"
+                            type="text"
+                            inputmode="decimal"
+                            appDecimalInput
+                            [value]="p.share_amount"
+                            (input)="updateParticipantField(idx, 'share_amount', $any($event.target).value)"
+                            placeholder="0.00"
+                            class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
+                          />
+                        </div>
+                      } @else if (splitMode() === 'percentage') {
+                        <div>
+                          <label [attr.for]="'pct_' + idx" class="block text-xs font-medium text-stone-600">
+                            Porcentaje (%)
+                          </label>
+                          <input
+                            [id]="'pct_' + idx"
+                            type="text"
+                            inputmode="decimal"
+                            appDecimalInput
+                            [value]="p.share_percentage"
+                            (input)="updateParticipantField(idx, 'share_percentage', $any($event.target).value)"
+                            placeholder="25.00"
+                            class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
+                          />
+                        </div>
+                      }
+                    </div>
+                  }
                 </article>
               }
             </div>
@@ -669,6 +806,9 @@ export class NewExpensePageComponent implements OnInit {
   protected readonly groupTitle = signal('');
   protected readonly groupDescription = signal('');
   protected readonly groupDate = signal(this.todayIso());
+  protected readonly groupTotalBill = signal('');
+  protected readonly groupPaymentMode = signal<'single' | 'multiple'>('single');
+  protected readonly singlePayerKey = signal('');
   protected readonly splitMode = signal<SplitMode>('equal');
   protected readonly groupParticipants = signal<GroupParticipantRow[]>([]);
   protected readonly selectedGroupUserId = signal('');
@@ -724,9 +864,26 @@ export class NewExpensePageComponent implements OnInit {
     return this.guests().filter((g) => !g.linked_user_id && !existing.has(g.id));
   });
 
-  protected readonly groupTotalPaid = computed(() =>
-    this.groupParticipants().reduce((acc, p) => acc + (Number.parseFloat(p.paid_amount) || 0), 0),
-  );
+  protected readonly groupBillNumber = computed(() => {
+    const val = Number.parseFloat(this.groupTotalBill());
+    return Number.isNaN(val) || val < 0 ? 0 : Math.round(val * 100) / 100;
+  });
+
+  protected readonly groupTotalPaid = computed(() => {
+    const sum = this.groupParticipants().reduce(
+      (acc, p) => acc + (Number.parseFloat(p.paid_amount) || 0),
+      0,
+    );
+    return Math.round(sum * 100) / 100;
+  });
+
+  protected readonly groupBillDelta = computed(() => {
+    const bill = this.groupBillNumber();
+    if (bill <= 0) {
+      return 0;
+    }
+    return Math.round((bill - this.groupTotalPaid()) * 100) / 100;
+  });
 
   protected readonly groupTotalCustomShares = computed(() =>
     this.groupParticipants().reduce((acc, p) => acc + (Number.parseFloat(p.share_amount) || 0), 0),
@@ -836,8 +993,64 @@ export class NewExpensePageComponent implements OnInit {
     this.groupPreview.set(null);
   }
 
+  protected participantKey(p: Pick<GroupParticipantRow, 'kind' | 'id'>): string {
+    return `${p.kind}:${p.id}`;
+  }
+
+  protected onGroupTotalBillInput(event: Event): void {
+    const clean = sanitizeDecimalInput((event.target as HTMLInputElement).value, 2);
+    this.groupTotalBill.set(clean);
+    if (this.groupPaymentMode() === 'single') {
+      this.syncSinglePayerAmounts();
+    }
+    this.groupPreview.set(null);
+  }
+
+  protected setGroupPaymentMode(next: 'single' | 'multiple'): void {
+    this.groupPaymentMode.set(next);
+    this.error.set(null);
+    this.groupPreview.set(null);
+    if (next === 'single') {
+      if (this.groupBillNumber() <= 0 && this.groupTotalPaid() > 0) {
+        this.groupTotalBill.set(this.groupTotalPaid().toFixed(2));
+      }
+      this.syncSinglePayerAmounts();
+    }
+  }
+
+  protected onSinglePayerChange(event: Event): void {
+    this.singlePayerKey.set((event.target as HTMLSelectElement).value);
+    this.syncSinglePayerAmounts();
+    this.groupPreview.set(null);
+  }
+
+  protected assignRemainingToParticipant(index: number): void {
+    const delta = this.groupBillDelta();
+    if (delta <= 0) {
+      return;
+    }
+    this.groupParticipants.update((rows) =>
+      rows.map((row, i) => {
+        if (i !== index) {
+          return row;
+        }
+        const current = Number.parseFloat(row.paid_amount) || 0;
+        return { ...row, paid_amount: (current + delta).toFixed(2) };
+      }),
+    );
+    this.groupPreview.set(null);
+  }
+
   protected removeGroupParticipant(index: number): void {
+    const removed = this.groupParticipants()[index];
     this.groupParticipants.update((rows) => rows.filter((_, i) => i !== index));
+    if (removed && this.participantKey(removed) === this.singlePayerKey()) {
+      const first = this.groupParticipants()[0];
+      this.singlePayerKey.set(first ? this.participantKey(first) : '');
+      if (this.groupPaymentMode() === 'single') {
+        this.syncSinglePayerAmounts();
+      }
+    }
     this.groupPreview.set(null);
   }
 
@@ -985,6 +1198,21 @@ export class NewExpensePageComponent implements OnInit {
       return null;
     }
 
+    const bill = this.groupBillNumber();
+    if (this.groupPaymentMode() === 'single') {
+      if (bill <= 0) {
+        this.error.set('Ingresa el valor total de la factura mayor que cero.');
+        return null;
+      }
+      this.syncSinglePayerAmounts();
+    } else if (bill > 0 && Math.abs(this.groupTotalPaid() - bill) > 0.001) {
+      this.error.set(
+        `La suma de lo pagado por partes (USD ${this.groupTotalPaid().toFixed(2)}) debe coincidir con el total de la factura (USD ${bill.toFixed(2)}).`,
+      );
+      return null;
+    }
+
+    const updatedRows = this.groupParticipants();
     const mode = this.splitMode();
     return {
       title,
@@ -992,7 +1220,7 @@ export class NewExpensePageComponent implements OnInit {
       currency: 'USD',
       expense_date: this.groupDate(),
       split_mode: mode,
-      participants: rows.map((row) => ({
+      participants: updatedRows.map((row) => ({
         kind: row.kind,
         id: row.id,
         paid_amount: (Number.parseFloat(row.paid_amount) || 0).toFixed(2),
@@ -1006,22 +1234,41 @@ export class NewExpensePageComponent implements OnInit {
     };
   }
 
+  private syncSinglePayerAmounts(): void {
+    const rows = this.groupParticipants();
+    if (rows.length === 0) {
+      return;
+    }
+    let payerKey = this.singlePayerKey();
+    if (!payerKey || !rows.some((r) => this.participantKey(r) === payerKey)) {
+      payerKey = this.participantKey(rows[0]);
+      this.singlePayerKey.set(payerKey);
+    }
+    const billStr = this.groupBillNumber() > 0 ? this.groupBillNumber().toFixed(2) : '';
+    this.groupParticipants.set(
+      rows.map((row) => ({
+        ...row,
+        paid_amount: this.participantKey(row) === payerKey ? billStr : '0',
+      })),
+    );
+  }
+
   private initSelfParticipant(): void {
     const me = this.authService.user();
     if (!me) {
       return;
     }
-    this.groupParticipants.set([
-      {
-        kind: 'user',
-        id: me.id,
-        display_name: me.display_name,
-        isSelf: true,
-        paid_amount: '',
-        share_amount: '',
-        share_percentage: '',
-      },
-    ]);
+    const selfRow: GroupParticipantRow = {
+      kind: 'user',
+      id: me.id,
+      display_name: me.display_name,
+      isSelf: true,
+      paid_amount: '',
+      share_amount: '',
+      share_percentage: '',
+    };
+    this.groupParticipants.set([selfRow]);
+    this.singlePayerKey.set(this.participantKey(selfRow));
   }
 
   private loadPeople(): void {
