@@ -1,0 +1,43 @@
+# Balanz
+
+> **Las cuentas claras, sin complicaciones.**
+
+Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias reales.
+
+## Documentación principal
+
+- Documento maestro del proyecto: [Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md](./Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md)
+- Registro de decisiones arquitectónicas: [docs/decisions/ADR-001-stack-and-auth-foundation.md](./docs/decisions/ADR-001-stack-and-auth-foundation.md)
+- Infraestructura local y despliegue: [infra/README.md](./infra/README.md)
+
+## Stack tecnológico (costo USD 0 en MVP)
+
+- **Frontend:** Angular 21 + Signals + Tailwind CSS (Vercel Hobby)
+- **Backend:** Python + FastAPI + SQLAlchemy 2.x + Alembic (Uvicorn en local, Vercel Python Functions en despliegue)
+- **Base de datos:** PostgreSQL local en Docker Compose (desarrollo) y Neon PostgreSQL Free (entornos remotos)
+- **Topología:** Same-origin en Vercel (Angular SPA + `/api/*` bajo el mismo dominio) y `proxy.conf.json` en Angular para paridad local
+
+## Estructura del repositorio
+
+```text
+balanz/
+├── frontend/          # SPA Angular 21 + Tailwind CSS (Tarea 0.4)
+├── backend/           # API FastAPI + SQLAlchemy + Alembic (Tarea 0.3)
+├── infra/
+│   └── docker/        # Docker Compose para PostgreSQL local (Tarea 0.2)
+├── docs/
+│   └── decisions/     # ADRs
+├── .env.example
+├── .gitignore
+└── Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md
+```
+
+## Flujo de ramas Git
+
+- `main`: versión estable (solo vía Pull Request desde `develop`).
+- `develop`: rama de integración (solo vía Pull Request desde `feat/*`).
+- `feat/<nombre>`: ramas de trabajo incremental creadas desde `develop`.
+
+## Estado actual
+
+- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1` completada).
