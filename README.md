@@ -97,4 +97,4 @@ npm test -- --watch=false
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
 - **Fase 1 — Fundamentos y seguridad:** completada, conectada a Neon Free y mergeada en `develop`.
-- **Fase 2 — Gastos individuales:** en progreso (`Tarea 2.1` completada: modelos SQLAlchemy y migración `0003_financial_core_tables` para `guests`, `expenses`, `expense_participants`, `debts` y `payments`).
+- **Fase 2 — Gastos individuales:** en progreso (`Tareas 2.1` a `2.3` completadas: núcleo financiero en PostgreSQL, directorio/invitados y API de gastos individuales, deudas, dashboard e historial).
