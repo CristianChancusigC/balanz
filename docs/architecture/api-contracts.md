@@ -1,4 +1,4 @@
-# Contratos de API — Balanz (Fase 1)
+# Contratos de API — Balanz (Fases 1 y 2)
 
 Todos los endpoints se exponen bajo `/api/*` en la misma origin que la SPA Angular (`proxy.conf.json` en local, `vercel.json` en Vercel).
 
@@ -159,3 +159,88 @@ Restablece la contraseña de un usuario y revoca inmediatamente todas sus sesion
 - **200 OK:** `{"detail": "Contraseña restablecida y sesiones anteriores revocadas"}`.
 - **404 Not Found:** usuario inexistente.
 - **422 Unprocessable Entity:** contraseña menor a 8 caracteres.
+
+---
+
+## Directorio e Invitados (Fase 2)
+
+### `GET /api/users/directory`
+Devuelve usuarios activos seleccionables con campos mínimos (`id`, `username`, `display_name`). No expone correos, roles ni balances.
+
+- **Query params opcionales:** `include_self` (`false` por defecto), `search`.
+- **200 OK:** `{"items": [{"id": "uuid", "username": "david", "display_name": "David"}], "total": 1}`.
+
+### `GET /api/guests`
+Lista participantes invitados visibles:
+- `member`: solo invitados creados por el usuario autenticado.
+- `admin`: todos los invitados del sistema.
+- **Query params opcionales:** `linked` (`true | false`), `search`.
+
+### `POST /api/guests`
+Crea un participante invitado sin cuenta (`201 Created`). Requiere CSRF same-origin.
+
+- **Body:** `{"display_name": "Mateo"}`.
+
+### `POST /api/admin/guests/{guest_id}/link` *(solo `admin`)*
+Vincula manualmente un invitado a una cuenta activa (`profiles.id`). Conserva `display_name_snapshot` e historial previo, haciendo visibles automáticamente las deudas anteriores en la cuenta vinculada.
+
+- **Body:** `{"user_id": "uuid"}`.
+- **200 OK:** `GuestResponse` actualizado con `linked_user_id` y `linked_at`.
+- **400 Bad Request:** cuenta destino inactiva.
+- **404 Not Found:** invitado o cuenta destino inexistente.
+- **409 Conflict:** invitado ya vinculado, perfil ya vinculado a otro invitado, o ambos coexisten como participantes en un mismo gasto.
+
+---
+
+## Gastos individuales, Deudas, Dashboard e Historial (Fase 2)
+
+> Todos los importes monetarios se serializan como decimales exactos con 2 posiciones (`"12.50"`, `NUMERIC(12,2)`). Cada usuario consulta exclusivamente los movimientos en los que participa (incluyendo deudas heredadas tras vincular un invitado).
+
+### `POST /api/expenses/individual`
+Crea atómicamente un gasto individual (`posted`), dos `expense_participants` (con `display_name_snapshot`) y una `debt` (`open`).
+
+- **Body:**
+  ```json
+  {
+    "title": "Almuerzo",
+    "description": "Menú del día",
+    "amount": "12.50",
+    "currency": "USD",
+    "expense_date": "2026-12-08",
+    "counterparty_type": "user",
+    "counterparty_id": "uuid",
+    "payer": "me"
+  }
+  ```
+- **201 Created:** `{"expense_id": "uuid", "status": "posted", "debt": { ...DebtItemResponse }}`.
+- **400 Bad Request:** contraparte igual al usuario actual o cuenta inactiva.
+- **404 Not Found:** usuario o invitado no encontrado / sin permiso de acceso.
+- **422 Unprocessable Entity:** monto `<= 0` o más de 2 decimales.
+
+### `POST /api/expenses/{expense_id}/cancel`
+Cancela lógicamente un gasto (`status = 'cancelled'`) y sus deudas asociadas sin borrado físico. Solo permitido al creador del gasto o `admin`, y únicamente si no existen abonos `pending` o `confirmed`.
+
+- **200 OK:** `{"detail": "Gasto cancelado correctamente"}`.
+- **403 Forbidden:** usuario sin permiso sobre el gasto.
+- **409 Conflict:** gasto ya cancelado o con abonos pendientes/confirmados.
+
+### `GET /api/dashboard`
+Resumen personal del usuario autenticado (saldos calculados solo con abonos `confirmed`; `pending` no reduce saldo):
+```json
+{
+  "currency": "USD",
+  "owed_to_me_total": "15.00",
+  "i_owe_total": "4.50",
+  "net_balance": "10.50",
+  "pending_confirmations_count": 0,
+  "open_debts_count": 2,
+  "recent_debts": [ /* últimos 5 DebtItemResponse */ ]
+}
+```
+
+### `GET /api/debts` y `GET /api/debts/{debt_id}`
+- `GET /api/debts`: lista deudas propias con filtros opcionales `direction` (`owed_to_me | i_owe`), `status` (`open | settled | cancelled`) y `search`.
+- `GET /api/debts/{debt_id}`: detalle completo de deuda propia (incluyendo `payments`, `confirmed_paid`, `pending_amount`, `remaining_amount`, `can_cancel_expense`). Devuelve `404` ante terceros no participantes.
+
+### `GET /api/history`
+Historial cronológico propio con filtros opcionales: `category` (`all | individual | group`), `status` (`open | settled | cancelled`), `person`, `date_from`, `date_to`.

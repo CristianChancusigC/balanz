@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.3  
+**Versión:** 1.4  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Fases 0 y 1 completadas (Neon y Vercel conectados); Fase 2 en implementación  
+**Estado:** Fases 0 y 1 completadas; Fase 2 implementada (pendiente migración `0003` en Neon + PR a `develop`)  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -732,12 +732,14 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Configurar separación de entornos (`local`, `preview`, `production`) y documentar contratos API, seguridad y guía de conexión a Neon Free.
 - [x] Conectar entorno remoto de Neon Free, validar despliegue en Vercel y promover PR a `develop`.
 
-### Fase 2 — Gastos individuales
-- Registro de gasto.
-- Usuarios invitados.
-- Generación de deuda.
-- Dashboard con balances.
-- Historial.
+### Fase 2 — Gastos individuales *(Implementada en `feat/phase-2-individual-expenses`)*
+- [x] Modelos financieros (`guests`, `expenses`, `expense_participants`, `debts`, `payments`) y migración Alembic `0003_financial_core_tables` con `NUMERIC(12,2)` y constraints en PostgreSQL.
+- [x] Directorio de usuarios activos (`/api/users/directory`), gestión de invitados (`/api/guests`) y vinculación manual por admin (`/api/admin/guests/{id}/link`) conservando historial y `display_name_snapshot`.
+- [x] Registro transaccional de gastos individuales (`/api/expenses/individual`) y cancelación lógica (`/api/expenses/{id}/cancel`) sin borrado físico.
+- [x] Dashboard personal (`/api/dashboard`), detalle de deudas (`/api/debts`, `/api/debts/{id}`) e historial con filtros (`/api/history`) con aislamiento estricto por participante.
+- [x] Frontend Angular 21 mobile-first: Dashboard real, Registrar gasto “Entre personas” (con creación inline de invitado), Detalle de deuda, Historial con filtros y pestaña Admin de vinculación de invitados.
+- [x] Pruebas automatizadas (`47` pruebas backend `pytest` + `9` pruebas frontend Vitest) y actualización de contratos API.
+- [ ] Aplicar migración `0003_financial_core_tables` en Neon Free, validar Preview en Vercel y promover PR a `develop`.
 
 ### Fase 3 — Pagos
 - Registro de abonos.
