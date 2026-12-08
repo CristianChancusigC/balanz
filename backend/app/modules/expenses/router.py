@@ -8,7 +8,14 @@ from app.core.csrf import verify_same_origin
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.schemas import MessageResponse
-from app.modules.expenses.schemas import CreateIndividualExpenseRequest, ExpenseMutationResponse
+from app.modules.expenses.schemas import (
+    CreateGroupExpenseRequest,
+    CreateIndividualExpenseRequest,
+    ExpenseMutationResponse,
+    GroupExpensePreviewResponse,
+    GroupOutingDetailResponse,
+    GroupOutingListResponse,
+)
 from app.modules.expenses.service import (
     CounterpartyInvalidError,
     CounterpartyNotFoundError,
@@ -16,8 +23,13 @@ from app.modules.expenses.service import (
     ExpenseAlreadyCancelledError,
     ExpenseHasPaymentsError,
     ExpenseNotFoundError,
+    GroupExpenseValidationError,
     cancel_expense,
+    create_group_expense,
     create_individual_expense,
+    get_group_outing_detail,
+    list_user_group_outings,
+    preview_group_expense,
 )
 from app.modules.users.models import Profile
 
@@ -47,6 +59,67 @@ def post_individual_expense(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/group/preview",
+    response_model=GroupExpensePreviewResponse,
+    dependencies=[Depends(verify_same_origin)],
+)
+def post_group_expense_preview(
+    payload: CreateGroupExpenseRequest,
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GroupExpensePreviewResponse:
+    try:
+        return preview_group_expense(db, current_user=current_user, payload=payload)
+    except CounterpartyNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except GroupExpenseValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
+    "/group",
+    response_model=GroupOutingDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_same_origin)],
+)
+def post_group_expense(
+    payload: CreateGroupExpenseRequest,
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GroupOutingDetailResponse:
+    try:
+        return create_group_expense(db, current_user=current_user, payload=payload)
+    except CounterpartyNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except GroupExpenseValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("/group", response_model=GroupOutingListResponse)
+def get_my_group_outings(
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GroupOutingListResponse:
+    items = list_user_group_outings(db, current_user=current_user)
+    return GroupOutingListResponse(items=items, total=len(items))
+
+
+@router.get("/group/{expense_id}", response_model=GroupOutingDetailResponse)
+def get_my_group_outing_detail(
+    expense_id: UUID,
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> GroupOutingDetailResponse:
+    detail = get_group_outing_detail(db, current_user=current_user, expense_id=expense_id)
+    if detail is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Salida grupal no encontrada",
+        )
+    return detail
 
 
 @router.post(
