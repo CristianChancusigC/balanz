@@ -12,7 +12,10 @@ import {
 } from '../../core/models/finance.model';
 import { AuthService } from '../../core/services/auth.service';
 import { FinanceService } from '../../core/services/finance.service';
-import { DecimalInputDirective } from '../../shared/directives/decimal-input.directive';
+import {
+  DecimalInputDirective,
+  sanitizeDecimalInput,
+} from '../../shared/directives/decimal-input.directive';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
 interface GroupParticipantRow {
@@ -843,8 +846,9 @@ export class NewExpensePageComponent implements OnInit {
     field: 'paid_amount' | 'share_amount' | 'share_percentage',
     value: string,
   ): void {
+    const clean = sanitizeDecimalInput(value, 2);
     this.groupParticipants.update((rows) =>
-      rows.map((row, i) => (i === index ? { ...row, [field]: value } : row)),
+      rows.map((row, i) => (i === index ? { ...row, [field]: clean } : row)),
     );
     this.groupPreview.set(null);
   }
