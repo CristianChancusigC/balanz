@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.5  
+**Versión:** 1.6  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Fases 0, 1 y 2 completadas (mergeadas en `develop` y validadas en Vercel + Neon); Fase 3 en implementación  
+**Estado:** MVP implementado (Fases 0–2 mergeadas en `develop`; Fase 3 lista en `feat/phase-3-payments` para PR)  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -741,12 +741,14 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Pruebas automatizadas (`47` pruebas backend `pytest` + `9` pruebas frontend Vitest) y actualización de contratos API.
 - [x] Migración `0003_financial_core_tables` aplicada en Neon Free, validada en Vercel Preview y promovida por PR a `develop`.
 
-### Fase 3 — Pagos
-- Registro de abonos.
-- Confirmación/rechazo.
-- Cálculo de saldo.
-- Transacciones y protección contra concurrencia.
-- Estados y barra de progreso.
+### Fase 3 — Pagos *(Implementada en `feat/phase-3-payments` — completa el alcance del MVP)*
+- [x] Registro de abonos parciales o completos (`POST /api/debts/{id}/payments`) con reserva de cupo para pendientes (Opción A) y soporte de abonos externos trazables para invitados sin cuenta.
+- [x] Doble confirmación transaccional (`POST /api/payments/{id}/confirm`, `POST /api/payments/{id}/reject`) con bloqueo `SELECT ... FOR UPDATE` contra concurrencia y sobrepagos.
+- [x] Transición automática a `settled` + `settled_at` al llegar a saldo `0.00`, y bandeja de abonos por confirmar (`GET /api/payments/pending-confirmations`).
+- [x] Historial unificado con eventos de abonos (`pending`, `confirmed`, `rejected`) y deudas.
+- [x] Frontend Angular 21: formulario de abonos y confirmación/rechazo en `/debts/:id`, bandeja interactiva **Abonos por confirmar** en `/dashboard`, barra de progreso reactiva e historial ampliado.
+- [x] Pruebas automatizadas (`50` backend `pytest` + `11` frontend Vitest) y contratos API actualizados.
+- [ ] Validar Preview en Vercel y promover PR a `develop`.
 
 ### Fase 4 — Salidas grupales
 - Participantes.
