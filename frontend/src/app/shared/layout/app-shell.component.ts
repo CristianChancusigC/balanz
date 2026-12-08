@@ -60,6 +60,17 @@ import { AuthService } from '../../core/services/auth.service';
             Movimientos
           </a>
 
+          <a
+            routerLink="/stats"
+            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+          >
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 16v-5m5 5V6m5 10v-8" />
+            </svg>
+            Estadísticas
+          </a>
+
           @if (authService.isAdmin()) {
             <a
               routerLink="/admin/users"
@@ -81,7 +92,7 @@ import { AuthService } from '../../core/services/auth.service';
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
             </svg>
-            Perfil
+            Perfil y ajustes
           </a>
         </nav>
 
@@ -144,11 +155,11 @@ import { AuthService } from '../../core/services/auth.service';
         class="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur md:hidden"
         aria-label="Navegación móvil"
       >
-        <div class="mx-auto grid max-w-md grid-cols-4 items-center">
+        <div class="mx-auto grid max-w-md grid-cols-5 items-center">
           <a
             routerLink="/dashboard"
             routerLinkActive="text-emerald-800 font-semibold"
-            class="flex min-h-16 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
@@ -159,7 +170,7 @@ import { AuthService } from '../../core/services/auth.service';
           <a
             routerLink="/history"
             routerLinkActive="text-emerald-800 font-semibold"
-            class="flex min-h-16 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
@@ -170,7 +181,7 @@ import { AuthService } from '../../core/services/auth.service';
           <a
             routerLink="/expenses/new"
             routerLinkActive="ring-2 ring-emerald-700/30"
-            class="mx-auto my-2 flex h-11 w-14 items-center justify-center rounded-2xl bg-emerald-800 text-white shadow-sm transition hover:bg-emerald-900"
+            class="mx-auto my-2 flex h-11 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white shadow-sm transition hover:bg-emerald-900"
             aria-label="Registrar gasto"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
@@ -179,14 +190,25 @@ import { AuthService } from '../../core/services/auth.service';
           </a>
 
           <a
+            routerLink="/stats"
+            routerLinkActive="text-emerald-800 font-semibold"
+            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 16v-5m5 5V6m5 10v-8" />
+            </svg>
+            Estadísticas
+          </a>
+
+          <a
             routerLink="/profile"
             routerLinkActive="text-emerald-800 font-semibold"
-            class="flex min-h-16 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
             </svg>
-            Perfil
+            Ajustes
           </a>
         </div>
       </nav>

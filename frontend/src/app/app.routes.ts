@@ -56,6 +56,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'stats',
+        loadComponent: () =>
+          import('./features/stats/stats-page.component').then(
+            (m) => m.StatsPageComponent,
+          ),
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile-page.component').then(
