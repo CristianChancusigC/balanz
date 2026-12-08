@@ -5,11 +5,12 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { DebtDetail, PaymentMethod } from '../../core/models/finance.model';
 import { FinanceService } from '../../core/services/finance.service';
+import { DecimalInputDirective } from '../../shared/directives/decimal-input.directive';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-debt-detail-page',
-  imports: [RouterLink, ReactiveFormsModule, MoneyPipe],
+  imports: [RouterLink, ReactiveFormsModule, MoneyPipe, DecimalInputDirective],
   template: `
     <div class="space-y-6">
       <header class="flex items-center justify-between gap-3">
@@ -225,6 +226,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                   id="pay_amount"
                   type="text"
                   inputmode="decimal"
+                  appDecimalInput
                   formControlName="amount"
                   [placeholder]="item.available_to_propose"
                   class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"

@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.6  
+**Versión:** 1.7  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** MVP implementado (Fases 0–2 mergeadas en `develop`; Fase 3 lista en `feat/phase-3-payments` para PR)  
+**Estado:** MVP completo publicado en `main` (Fases 0–3); V1 — Fase 4 en implementación  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -741,14 +741,14 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Pruebas automatizadas (`47` pruebas backend `pytest` + `9` pruebas frontend Vitest) y actualización de contratos API.
 - [x] Migración `0003_financial_core_tables` aplicada en Neon Free, validada en Vercel Preview y promovida por PR a `develop`.
 
-### Fase 3 — Pagos *(Implementada en `feat/phase-3-payments` — completa el alcance del MVP)*
+### Fase 3 — Pagos *(Completada y publicada en `develop` y `main` — MVP cerrado)*
 - [x] Registro de abonos parciales o completos (`POST /api/debts/{id}/payments`) con reserva de cupo para pendientes (Opción A) y soporte de abonos externos trazables para invitados sin cuenta.
 - [x] Doble confirmación transaccional (`POST /api/payments/{id}/confirm`, `POST /api/payments/{id}/reject`) con bloqueo `SELECT ... FOR UPDATE` contra concurrencia y sobrepagos.
 - [x] Transición automática a `settled` + `settled_at` al llegar a saldo `0.00`, y bandeja de abonos por confirmar (`GET /api/payments/pending-confirmations`).
 - [x] Historial unificado con eventos de abonos (`pending`, `confirmed`, `rejected`) y deudas.
 - [x] Frontend Angular 21: formulario de abonos y confirmación/rechazo en `/debts/:id`, bandeja interactiva **Abonos por confirmar** en `/dashboard`, barra de progreso reactiva e historial ampliado.
 - [x] Pruebas automatizadas (`50` backend `pytest` + `11` frontend Vitest) y contratos API actualizados.
-- [ ] Validar Preview en Vercel y promover PR a `develop`.
+- [x] Validado en Vercel + Neon y promovido a `develop` y `main`.
 
 ### Fase 4 — Salidas grupales
 - Participantes.
@@ -799,9 +799,10 @@ Referencias oficiales y límites sujetos a cambios:
 6. **Invitados — visibilidad y pagos (Fase 2/3):** los invitados son visibles y reutilizables por su creador y por administradores; las deudas aparecen en el balance e historial de la contraparte registrada y, al vincularse manualmente por un `admin` (`linked_user_id`), todo el historial previo pasa a la nueva cuenta. Mientras un invitado deudor no esté vinculado, el saldo permanece abierto o únicamente el acreedor registrado puede registrar/confirmar un abono externo con trazabilidad (`submitted_by = acreedor`).
 7. **Edición y cancelación de gastos publicados (Fase 2):** los gastos publicados no se editan ni borran físicamente; solo su creador (o un `admin`) puede cancelarlos lógicamente (`status = 'cancelled'`, cancelando su deuda asociada) siempre que no tengan abonos confirmados ni pendientes.
 8. **Pagos pendientes simultáneos (Fase 3 — Opción A):** los abonos `pending` no reducen el saldo pendiente mostrado hasta ser confirmados por el acreedor, pero reservan cupo al proponer nuevos abonos (`monto <= saldo_pendiente - SUM(pending)`). Al rechazar un abono el cupo se libera automáticamente. Las operaciones de propuesta y confirmación bloquean la deuda con `SELECT ... FOR UPDATE` dentro de una transacción para prevenir sobrepagos concurrentes.
+9. **Reparto grupal y redondeo de centavos (Fase 4 — Opción A):** el reparto equitativo y porcentual calcula cuotas en centavos enteros (`ROUND_DOWN`) y distribuye los centavos sobrantes (`+0.01` cada uno) de forma determinista a los primeros participantes del listado, asegurando que la suma de cuotas coincida exactamente con el total del gasto y mostrándolo en la vista previa antes de confirmar.
 
-### 17.2 Decisiones pendientes de confirmar (para Fase 4)
-1. **Reparto grupal (Fase 4):** definir comportamiento ante redondeos de centavos para que la suma de cuotas coincida exactamente con el total.
+### 17.2 Decisiones pendientes de confirmar
+*(Todas las decisiones de negocio previstas para MVP y V1 Fase 4 han sido confirmadas.)*
 
 ## 18. Instrucciones para el agente de desarrollo
 
