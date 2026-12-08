@@ -1,9 +1,36 @@
 # Infraestructura de Balanz
 
-## Desarrollo local
+## Desarrollo local — PostgreSQL con Docker Compose
 
-- `docker/docker-compose.yml` (Tarea 0.2): levanta PostgreSQL local para desarrollo y pruebas automatizadas sin consumir cuota de Neon Free.
-- FastAPI se ejecuta localmente con Uvicorn y Angular con `ng serve` usando `proxy.conf.json` para redirigir `/api/*`.
+PostgreSQL corre en un contenedor Docker (`postgres:16-alpine`) con volumen persistente (`balanz_pgdata`), healthcheck automático y puerto expuesto únicamente en `127.0.0.1`. Esto permite desarrollar y correr pruebas sin consumir cuota de Neon Free.
+
+### Requisitos previos
+1. Docker Desktop en ejecución.
+2. Archivo `.env` en la raíz del proyecto (copiado desde `.env.example`).
+
+### Comandos principales (desde la raíz del repositorio)
+
+```powershell
+# Levantar PostgreSQL en segundo plano
+docker compose --env-file .env -f infra/docker/docker-compose.yml up -d
+
+# Verificar estado y healthcheck
+docker compose --env-file .env -f infra/docker/docker-compose.yml ps
+
+# Probar conexión con psql dentro del contenedor
+docker compose --env-file .env -f infra/docker/docker-compose.yml exec postgres psql -U balanz -d balanz_dev -c "SELECT version(), current_database(), current_user;"
+
+# Ver logs
+docker compose --env-file .env -f infra/docker/docker-compose.yml logs -f postgres
+
+# Detener (conservando los datos en el volumen)
+docker compose --env-file .env -f infra/docker/docker-compose.yml down
+
+# Reiniciar borrando todos los datos locales (uso destructivo solo en local)
+docker compose --env-file .env -f infra/docker/docker-compose.yml down -v
+```
+
+> Si el puerto `5432` está ocupado por otro PostgreSQL local, cambia `POSTGRES_PORT` y el puerto en `DATABASE_URL` / `DATABASE_DIRECT_URL` dentro de tu `.env` local.
 
 ## Despliegue remoto (Vercel Hobby + Neon Free)
 

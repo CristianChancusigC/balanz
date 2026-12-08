@@ -38,6 +38,16 @@ balanz/
 - `develop`: rama de integración (solo vía Pull Request desde `feat/*`).
 - `feat/<nombre>`: ramas de trabajo incremental creadas desde `develop`.
 
+## Levantar PostgreSQL local
+
+```powershell
+Copy-Item .env.example .env
+docker compose --env-file .env -f infra/docker/docker-compose.yml up -d
+docker compose --env-file .env -f infra/docker/docker-compose.yml ps
+```
+
+Más detalles en [infra/README.md](./infra/README.md).
+
 ## Estado actual
 
-- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1` completada).
+- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1` y `Tarea 0.2` completadas).
