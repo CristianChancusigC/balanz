@@ -1,0 +1,129 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.core.csrf import verify_same_origin
+from app.db.session import get_db
+from app.modules.auth.dependencies import require_admin
+from app.modules.auth.schemas import MessageResponse
+from app.modules.users.models import Profile
+from app.modules.users.schemas import (
+    AdminCreateUserRequest,
+    AdminResetPasswordRequest,
+    AdminUpdateUserRequest,
+    AdminUserListResponse,
+    UserPublicResponse,
+)
+from app.modules.users.service import (
+    SelfModificationForbiddenError,
+    UserAlreadyExistsError,
+    UserNotFoundError,
+    create_user,
+    list_users,
+    reset_user_password,
+    update_user,
+)
+
+router = APIRouter(
+    prefix="/api/admin/users",
+    tags=["admin-users"],
+    dependencies=[Depends(require_admin)],
+)
+
+
+@router.get("", response_model=AdminUserListResponse)
+def admin_list_users(
+    db: Annotated[Session, Depends(get_db)],
+    is_active: Annotated[bool | None, Query()] = None,
+    search: Annotated[str | None, Query(max_length=120)] = None,
+) -> AdminUserListResponse:
+    users = list_users(db, is_active=is_active, search=search)
+    return AdminUserListResponse(
+        items=[UserPublicResponse.model_validate(user) for user in users],
+        total=len(users),
+    )
+
+
+@router.post(
+    "",
+    response_model=UserPublicResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_same_origin)],
+)
+def admin_create_user(
+    payload: AdminCreateUserRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> Profile:
+    try:
+        return create_user(
+            db,
+            email=payload.email,
+            username=payload.username,
+            display_name=payload.display_name,
+            password=payload.password,
+            role=payload.role,
+        )
+    except UserAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/{user_id}",
+    response_model=UserPublicResponse,
+    dependencies=[Depends(verify_same_origin)],
+)
+def admin_update_user(
+    user_id: UUID,
+    payload: AdminUpdateUserRequest,
+    current_admin: Annotated[Profile, Depends(require_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Profile:
+    try:
+        return update_user(
+            db,
+            target_user_id=user_id,
+            actor_user_id=current_admin.id,
+            display_name=payload.display_name,
+            role=payload.role,
+            is_active=payload.is_active,
+        )
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuario no encontrado",
+        ) from exc
+    except SelfModificationForbiddenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/{user_id}/reset-password",
+    response_model=MessageResponse,
+    dependencies=[Depends(verify_same_origin)],
+)
+def admin_reset_password(
+    user_id: UUID,
+    payload: AdminResetPasswordRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> MessageResponse:
+    try:
+        reset_user_password(
+            db,
+            target_user_id=user_id,
+            new_password=payload.new_password,
+        )
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuario no encontrado",
+        ) from exc
+
+    return MessageResponse(detail="Contraseña restablecida y sesiones anteriores revocadas")
