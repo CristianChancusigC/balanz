@@ -67,6 +67,23 @@ Set-Location backend
 .\.venv\Scripts\ruff.exe check app migrations tests
 ```
 
+## Ejecutar el frontend local (Angular 21 + Tailwind CSS)
+
+```powershell
+# Instalar dependencias (primera vez)
+Set-Location frontend
+npm install
+
+# Levantar servidor de desarrollo (redirige /api/* a http://127.0.0.1:8000 vía proxy.conf.json)
+npm start
+
+# Compilar bundle de producción
+npm run build
+
+# Ejecutar pruebas unitarias (Vitest)
+npm test -- --watch=false
+```
+
 ## Estado actual
 
-- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1`, `Tarea 0.2` y `Tarea 0.3` completadas).
+- **Fase 0 — Preparación y entorno local:** en progreso (`Tarea 0.1`, `Tarea 0.2`, `Tarea 0.3` y `Tarea 0.4` completadas).
