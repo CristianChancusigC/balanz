@@ -1,0 +1,266 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+import { DebtStatus, HistoryItem } from '../../core/models/finance.model';
+import { FinanceService } from '../../core/services/finance.service';
+import { MoneyPipe } from '../../shared/pipes/money.pipe';
+
+@Component({
+  selector: 'app-history-page',
+  imports: [RouterLink, MoneyPipe],
+  template: `
+    <div class="space-y-6">
+      <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Historial</p>
+          <h1 class="mt-1 text-2xl font-bold tracking-tight text-stone-900">Movimientos</h1>
+          <p class="mt-0.5 text-sm text-stone-600">
+            Consulta tus gastos y deudas desde tu perspectiva.
+          </p>
+        </div>
+
+        <a
+          routerLink="/expenses/new"
+          class="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-800 px-4 text-sm font-semibold text-white transition hover:bg-emerald-900"
+        >
+          Registrar gasto
+        </a>
+      </header>
+
+      <!-- Filtros -->
+      <section class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs space-y-3">
+        <div class="flex flex-wrap gap-2">
+          <div class="flex gap-1 rounded-xl border border-stone-200 bg-stone-50 p-1">
+            @for (tab of categoryOptions; track tab.value) {
+              <button
+                type="button"
+                (click)="setCategory(tab.value)"
+                [class.bg-emerald-800]="category() === tab.value"
+                [class.text-white]="category() === tab.value"
+                class="min-h-8 rounded-lg px-3 text-xs font-semibold text-stone-700 transition cursor-pointer"
+              >
+                {{ tab.label }}
+              </button>
+            }
+          </div>
+
+          <select
+            aria-label="Filtrar por estado"
+            [value]="statusFilter() ?? ''"
+            (change)="onStatusChange($event)"
+            class="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700"
+          >
+            <option value="">Todos los estados</option>
+            <option value="open">Pendientes</option>
+            <option value="settled">Saldadas</option>
+            <option value="cancelled">Canceladas</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <input
+            type="search"
+            [value]="personFilter()"
+            (input)="onPersonInput($event)"
+            placeholder="Filtrar por persona…"
+            aria-label="Filtrar por persona"
+            class="min-h-10 rounded-xl border border-stone-300 px-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+          />
+          <input
+            type="date"
+            [value]="dateFrom()"
+            (change)="onDateFromChange($event)"
+            aria-label="Desde fecha"
+            class="min-h-10 rounded-xl border border-stone-300 px-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+          />
+          <input
+            type="date"
+            [value]="dateTo()"
+            (change)="onDateToChange($event)"
+            aria-label="Hasta fecha"
+            class="min-h-10 rounded-xl border border-stone-300 px-3 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+          />
+        </div>
+
+        @if (hasActiveFilters()) {
+          <div>
+            <button
+              type="button"
+              (click)="clearFilters()"
+              class="text-xs font-semibold text-emerald-800 hover:underline cursor-pointer"
+            >
+              Limpiar filtros
+            </button>
+          </div>
+        }
+      </section>
+
+      @if (error(); as err) {
+        <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {{ err }}
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
+          Cargando movimientos…
+        </div>
+      } @else if (items().length === 0) {
+        <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
+          No hay movimientos que coincidan con los filtros seleccionados.
+        </div>
+      } @else {
+        <div class="space-y-2.5">
+          @for (item of items(); track item.debt_id) {
+            <a
+              [routerLink]="['/debts', item.debt_id]"
+              class="block rounded-2xl border border-stone-200 bg-white p-4 shadow-xs transition hover:border-emerald-300 hover:bg-emerald-50/20"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="truncate text-sm font-semibold text-stone-900">{{ item.title }}</h2>
+                    <span
+                      class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium"
+                      [class.bg-stone-100]="item.status === 'open'"
+                      [class.text-stone-700]="item.status === 'open'"
+                      [class.bg-emerald-100]="item.status === 'settled'"
+                      [class.text-emerald-900]="item.status === 'settled'"
+                      [class.bg-stone-200]="item.status === 'cancelled'"
+                      [class.text-stone-600]="item.status === 'cancelled'"
+                    >
+                      {{
+                        item.status === 'open'
+                          ? 'Pendiente'
+                          : item.status === 'settled'
+                            ? 'Saldada'
+                            : 'Cancelada'
+                      }}
+                    </span>
+                    @if (item.counterparty.is_guest_unlinked) {
+                      <span class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                        Invitado
+                      </span>
+                    }
+                  </div>
+                  <p class="mt-1 text-xs text-stone-600">
+                    {{ item.direction === 'owed_to_me' ? 'Te debe' : 'Le debes a' }}
+                    <strong class="font-medium text-stone-800">{{ item.counterparty.current_display_name }}</strong>
+                    · {{ item.event_date }}
+                  </p>
+                </div>
+
+                <div class="shrink-0 text-right">
+                  <p
+                    class="text-sm font-bold tabular-nums"
+                    [class.text-stone-400]="item.status === 'cancelled'"
+                    [class.line-through]="item.status === 'cancelled'"
+                    [class.text-emerald-800]="item.status !== 'cancelled' && item.direction === 'owed_to_me'"
+                    [class.text-rose-700]="item.status !== 'cancelled' && item.direction === 'i_owe'"
+                  >
+                    {{ (item.status === 'cancelled' ? item.original_amount : item.remaining_amount) | money: item.currency }}
+                  </p>
+                  <p class="mt-0.5 text-[11px] text-stone-500">
+                    Orig. {{ item.original_amount | money: item.currency }}
+                  </p>
+                </div>
+              </div>
+            </a>
+          }
+        </div>
+      }
+    </div>
+  `,
+})
+export class HistoryPageComponent implements OnInit {
+  private readonly financeService = inject(FinanceService);
+
+  protected readonly categoryOptions: { value: 'all' | 'individual' | 'group'; label: string }[] = [
+    { value: 'all', label: 'Todos' },
+    { value: 'individual', label: 'Personas' },
+    { value: 'group', label: 'Salidas' },
+  ];
+
+  protected readonly loading = signal(true);
+  protected readonly items = signal<HistoryItem[]>([]);
+  protected readonly error = signal<string | null>(null);
+
+  protected readonly category = signal<'all' | 'individual' | 'group'>('all');
+  protected readonly statusFilter = signal<DebtStatus | null>(null);
+  protected readonly personFilter = signal('');
+  protected readonly dateFrom = signal('');
+  protected readonly dateTo = signal('');
+
+  ngOnInit(): void {
+    this.loadHistory();
+  }
+
+  protected hasActiveFilters(): boolean {
+    return (
+      this.category() !== 'all' ||
+      this.statusFilter() !== null ||
+      this.personFilter().trim().length > 0 ||
+      this.dateFrom().length > 0 ||
+      this.dateTo().length > 0
+    );
+  }
+
+  protected setCategory(value: 'all' | 'individual' | 'group'): void {
+    this.category.set(value);
+    this.loadHistory();
+  }
+
+  protected onStatusChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.statusFilter.set((value as DebtStatus) || null);
+    this.loadHistory();
+  }
+
+  protected onPersonInput(event: Event): void {
+    this.personFilter.set((event.target as HTMLInputElement).value);
+    this.loadHistory();
+  }
+
+  protected onDateFromChange(event: Event): void {
+    this.dateFrom.set((event.target as HTMLInputElement).value);
+    this.loadHistory();
+  }
+
+  protected onDateToChange(event: Event): void {
+    this.dateTo.set((event.target as HTMLInputElement).value);
+    this.loadHistory();
+  }
+
+  protected clearFilters(): void {
+    this.category.set('all');
+    this.statusFilter.set(null);
+    this.personFilter.set('');
+    this.dateFrom.set('');
+    this.dateTo.set('');
+    this.loadHistory();
+  }
+
+  private loadHistory(): void {
+    this.loading.set(true);
+    this.error.set(null);
+
+    this.financeService
+      .getHistory({
+        category: this.category(),
+        status: this.statusFilter(),
+        person: this.personFilter(),
+        date_from: this.dateFrom() || undefined,
+        date_to: this.dateTo() || undefined,
+      })
+      .subscribe({
+        next: (res) => {
+          this.items.set(res.items);
+          this.loading.set(false);
+        },
+        error: () => {
+          this.error.set('No se pudo cargar el historial de movimientos.');
+          this.loading.set(false);
+        },
+      });
+  }
+}

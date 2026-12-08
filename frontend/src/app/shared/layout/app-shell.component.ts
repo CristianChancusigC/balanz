@@ -27,7 +27,17 @@ import { AuthService } from '../../core/services/auth.service';
           </div>
         </div>
 
-        <nav class="mt-8 flex-1 space-y-1" aria-label="Navegación principal">
+        <a
+          routerLink="/expenses/new"
+          class="mt-6 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-3 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-900"
+        >
+          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" />
+          </svg>
+          Registrar gasto
+        </a>
+
+        <nav class="mt-5 flex-1 space-y-1" aria-label="Navegación principal">
           <a
             routerLink="/dashboard"
             routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
@@ -39,6 +49,17 @@ import { AuthService } from '../../core/services/auth.service';
             Inicio
           </a>
 
+          <a
+            routerLink="/history"
+            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+          >
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+            </svg>
+            Movimientos
+          </a>
+
           @if (authService.isAdmin()) {
             <a
               routerLink="/admin/users"
@@ -48,7 +69,7 @@ import { AuthService } from '../../core/services/auth.service';
               <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm6 10v-2a4 4 0 0 0-3-3.87m-1-12a4 4 0 0 1 0 7.75" />
               </svg>
-              Usuarios
+              Administración
             </a>
           }
 
@@ -88,7 +109,7 @@ import { AuthService } from '../../core/services/auth.service';
         <header
           class="sticky top-0 z-20 flex items-center justify-between border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden"
         >
-          <div class="flex items-center gap-2">
+          <a routerLink="/dashboard" class="flex items-center gap-2">
             <span
               class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-800 text-xs font-bold text-white"
               aria-hidden="true"
@@ -96,22 +117,24 @@ import { AuthService } from '../../core/services/auth.service';
               B
             </span>
             <span class="text-base font-bold tracking-tight text-stone-900">Balanz</span>
-          </div>
+          </a>
 
-          @if (authService.user(); as user) {
-            <span
-              class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium"
-              [class.bg-emerald-100]="user.role === 'admin'"
-              [class.text-emerald-900]="user.role === 'admin'"
-              [class.bg-stone-100]="user.role !== 'admin'"
-              [class.text-stone-700]="user.role !== 'admin'"
-            >
-              {{ user.role === 'admin' ? 'Admin' : 'Miembro' }}
-            </span>
-          }
+          <div class="flex items-center gap-2">
+            @if (authService.isAdmin()) {
+              <a
+                routerLink="/admin/users"
+                routerLinkActive="bg-emerald-800 text-white"
+                class="inline-flex min-h-8 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900"
+              >
+                Admin
+              </a>
+            } @else if (authService.user(); as user) {
+              <span class="text-xs font-medium text-stone-500">&#64;{{ user.username }}</span>
+            }
+          </div>
         </header>
 
-        <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-6 pb-24 md:px-8 md:py-8 md:pb-8">
+        <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-6 pb-28 md:px-8 md:py-8 md:pb-8">
           <router-outlet />
         </main>
       </div>
@@ -121,15 +144,11 @@ import { AuthService } from '../../core/services/auth.service';
         class="fixed inset-x-0 bottom-0 z-30 border-t border-stone-200 bg-white/95 backdrop-blur md:hidden"
         aria-label="Navegación móvil"
       >
-        <div
-          class="mx-auto grid max-w-md"
-          [class.grid-cols-3]="authService.isAdmin()"
-          [class.grid-cols-2]="!authService.isAdmin()"
-        >
+        <div class="mx-auto grid max-w-md grid-cols-4 items-center">
           <a
             routerLink="/dashboard"
             routerLinkActive="text-emerald-800 font-semibold"
-            class="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+            class="flex min-h-16 flex-col items-center justify-center gap-1 text-xs text-stone-500"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
@@ -137,23 +156,32 @@ import { AuthService } from '../../core/services/auth.service';
             Inicio
           </a>
 
-          @if (authService.isAdmin()) {
-            <a
-              routerLink="/admin/users"
-              routerLinkActive="text-emerald-800 font-semibold"
-              class="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-stone-500"
-            >
-              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10a4 4 0 1 0-8 0 4 4 0 0 0 8 0Z" />
-              </svg>
-              Usuarios
-            </a>
-          }
+          <a
+            routerLink="/history"
+            routerLinkActive="text-emerald-800 font-semibold"
+            class="flex min-h-16 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+            </svg>
+            Movimientos
+          </a>
+
+          <a
+            routerLink="/expenses/new"
+            routerLinkActive="ring-2 ring-emerald-700/30"
+            class="mx-auto my-2 flex h-11 w-14 items-center justify-center rounded-2xl bg-emerald-800 text-white shadow-sm transition hover:bg-emerald-900"
+            aria-label="Registrar gasto"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" />
+            </svg>
+          </a>
 
           <a
             routerLink="/profile"
             routerLinkActive="text-emerald-800 font-semibold"
-            class="flex min-h-14 flex-col items-center justify-center gap-1 text-xs text-stone-500"
+            class="flex min-h-16 flex-col items-center justify-center gap-1 text-xs text-stone-500"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
