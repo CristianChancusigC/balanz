@@ -1,11 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import {
   DashboardResponse,
   PaymentMethod,
   PendingConfirmationItem,
+  PersonBalanceSummary,
 } from '../../core/models/finance.model';
 import { AuthService } from '../../core/services/auth.service';
 import { FinanceService } from '../../core/services/finance.service';
@@ -58,15 +59,23 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
         </div>
       } @else if (dashboard(); as data) {
         <section class="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="Resumen de saldos">
-          <article class="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs">
+          <a
+            routerLink="/history"
+            [queryParams]="{ direction: 'owed_to_me', status: 'open' }"
+            class="block rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs transition hover:border-emerald-400"
+          >
             <p class="text-xs font-medium uppercase tracking-wide text-stone-500">Te deben</p>
             <p class="mt-2 text-2xl font-bold tabular-nums text-emerald-800">
               {{ data.owed_to_me_total | money: data.currency }}
             </p>
-            <p class="mt-1 text-xs text-stone-500">Saldo pendiente a tu favor</p>
-          </article>
+            <p class="mt-1 text-xs font-medium text-emerald-700">Ver quién te debe →</p>
+          </a>
 
-          <article class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+          <a
+            routerLink="/history"
+            [queryParams]="{ direction: 'i_owe', status: 'open' }"
+            class="block rounded-2xl border border-stone-200 bg-white p-5 shadow-xs transition hover:border-rose-700/40"
+          >
             <p class="text-xs font-medium uppercase tracking-wide text-stone-500">Debes</p>
             <p
               class="mt-2 text-2xl font-bold tabular-nums"
@@ -75,8 +84,8 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             >
               {{ data.i_owe_total | money: data.currency }}
             </p>
-            <p class="mt-1 text-xs text-stone-500">Saldo pendiente por pagar</p>
-          </article>
+            <p class="mt-1 text-xs text-stone-500">Ver a quién debes →</p>
+          </a>
 
           <article
             class="rounded-2xl border bg-white p-5 shadow-xs"
@@ -94,6 +103,97 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             <p class="mt-1 text-xs text-stone-500">Pagos recibidos pendientes</p>
           </article>
         </section>
+
+        <!-- Saldos pendientes por persona -->
+        @if ((data.people_balances?.length ?? 0) > 0) {
+          <section class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5 space-y-3" aria-label="Saldos pendientes por persona">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 class="text-base font-semibold text-stone-900">Quién te debe y a quién debes</h2>
+                <p class="text-xs text-stone-500">Saldos abiertos agrupados por persona.</p>
+              </div>
+              <div
+                class="inline-flex rounded-xl border border-stone-200 bg-stone-50 p-1 self-start"
+                role="group"
+                aria-label="Filtrar saldos por dirección"
+              >
+                <button
+                  type="button"
+                  (click)="peopleFilter.set('all')"
+                  [attr.aria-pressed]="peopleFilter() === 'all'"
+                  [class.bg-emerald-800]="peopleFilter() === 'all'"
+                  [class.text-white]="peopleFilter() === 'all'"
+                  class="min-h-8 rounded-lg px-3 text-xs font-semibold text-stone-700 transition cursor-pointer"
+                >
+                  Todos
+                </button>
+                <button
+                  type="button"
+                  (click)="peopleFilter.set('owed_to_me')"
+                  [attr.aria-pressed]="peopleFilter() === 'owed_to_me'"
+                  [class.bg-emerald-800]="peopleFilter() === 'owed_to_me'"
+                  [class.text-white]="peopleFilter() === 'owed_to_me'"
+                  class="min-h-8 rounded-lg px-3 text-xs font-semibold text-stone-700 transition cursor-pointer"
+                >
+                  Me deben
+                </button>
+                <button
+                  type="button"
+                  (click)="peopleFilter.set('i_owe')"
+                  [attr.aria-pressed]="peopleFilter() === 'i_owe'"
+                  [class.bg-emerald-800]="peopleFilter() === 'i_owe'"
+                  [class.text-white]="peopleFilter() === 'i_owe'"
+                  class="min-h-8 rounded-lg px-3 text-xs font-semibold text-stone-700 transition cursor-pointer"
+                >
+                  Debo
+                </button>
+              </div>
+            </div>
+
+            @if (filteredPeopleBalances().length === 0) {
+              <p class="rounded-xl border border-dashed border-stone-200 p-4 text-center text-xs text-stone-500">
+                No hay saldos pendientes en esta categoría.
+              </p>
+            } @else {
+              <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                @for (person of filteredPeopleBalances(); track person.person_key) {
+                  <a
+                    routerLink="/history"
+                    [queryParams]="personQueryParams(person)"
+                    class="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 transition hover:border-emerald-300"
+                  >
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <p class="truncate text-sm font-semibold text-stone-900">{{ person.display_name }}</p>
+                        @if (person.is_guest_unlinked) {
+                          <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                            Invitado
+                          </span>
+                        }
+                      </div>
+                      <p class="mt-0.5 text-xs text-stone-500">
+                        {{ person.open_debts_count }} {{ person.open_debts_count === 1 ? 'deuda abierta' : 'deudas abiertas' }}
+                      </p>
+                    </div>
+
+                    <div class="shrink-0 text-right space-y-0.5">
+                      @if (peopleFilter() !== 'i_owe' && asNumber(person.owed_to_me) > 0) {
+                        <p class="text-sm font-bold tabular-nums text-emerald-800">
+                          Te debe {{ person.owed_to_me | money: data.currency }}
+                        </p>
+                      }
+                      @if (peopleFilter() !== 'owed_to_me' && asNumber(person.i_owe) > 0) {
+                        <p class="text-sm font-bold tabular-nums text-rose-700">
+                          Le debes {{ person.i_owe | money: data.currency }}
+                        </p>
+                      }
+                    </div>
+                  </a>
+                }
+              </div>
+            }
+          </section>
+        }
 
         <!-- Bandeja interactiva de abonos por confirmar -->
         @if (pendingConfirmations().length > 0) {
@@ -301,6 +401,31 @@ export class DashboardPageComponent implements OnInit {
   protected readonly rejectingId = signal<string | null>(null);
   protected readonly processingId = signal<string | null>(null);
   protected readonly rejectionNote = signal('');
+  protected readonly peopleFilter = signal<'all' | 'owed_to_me' | 'i_owe'>('all');
+
+  protected readonly filteredPeopleBalances = computed(() => {
+    const list = this.dashboard()?.people_balances ?? [];
+    const filter = this.peopleFilter();
+    if (filter === 'owed_to_me') {
+      return list.filter((p) => this.asNumber(p.owed_to_me) > 0);
+    }
+    if (filter === 'i_owe') {
+      return list.filter((p) => this.asNumber(p.i_owe) > 0);
+    }
+    return list;
+  });
+
+  protected personQueryParams(person: PersonBalanceSummary): Record<string, string> {
+    const params: Record<string, string> = {
+      status: 'open',
+      person: person.display_name,
+    };
+    const filter = this.peopleFilter();
+    if (filter !== 'all') {
+      params['direction'] = filter;
+    }
+    return params;
+  }
 
   ngOnInit(): void {
     this.loadAll();

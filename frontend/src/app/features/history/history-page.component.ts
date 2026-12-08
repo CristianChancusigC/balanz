@@ -1,7 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 
-import { GroupOutingSummary, HistoryItem, HistoryStatus } from '../../core/models/finance.model';
+import {
+  DebtDirection,
+  GroupOutingSummary,
+  HistoryItem,
+  HistoryStatus,
+} from '../../core/models/finance.model';
 import { FinanceService } from '../../core/services/finance.service';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
@@ -29,17 +34,33 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
       <!-- Filtros -->
       <section class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs space-y-3">
-        <div class="flex flex-wrap gap-2">
-          <div class="flex gap-1 rounded-xl border border-stone-200 bg-stone-50 p-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex gap-1 rounded-xl border border-stone-200 bg-stone-50 p-1" role="group" aria-label="Filtrar por tipo">
             @for (tab of categoryOptions; track tab.value) {
               <button
                 type="button"
                 (click)="setCategory(tab.value)"
+                [attr.aria-pressed]="category() === tab.value"
                 [class.bg-emerald-800]="category() === tab.value"
                 [class.text-white]="category() === tab.value"
                 class="min-h-8 rounded-lg px-3 text-xs font-semibold text-stone-700 transition cursor-pointer"
               >
                 {{ tab.label }}
+              </button>
+            }
+          </div>
+
+          <div class="flex gap-1 rounded-xl border border-stone-200 bg-stone-50 p-1" role="group" aria-label="Filtrar por dirección de deuda">
+            @for (dir of directionOptions; track dir.label) {
+              <button
+                type="button"
+                (click)="setDirection(dir.value)"
+                [attr.aria-pressed]="directionFilter() === dir.value"
+                [class.bg-emerald-800]="directionFilter() === dir.value"
+                [class.text-white]="directionFilter() === dir.value"
+                class="min-h-8 rounded-lg px-3 text-xs font-semibold text-stone-700 transition cursor-pointer"
+              >
+                {{ dir.label }}
               </button>
             }
           </div>
@@ -86,7 +107,25 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
         </div>
 
         @if (hasActiveFilters()) {
-          <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            @if (filteredDebtTotals(); as totals) {
+              <p class="text-xs text-stone-600">
+                Pendiente en esta vista:
+                @if (totals.owedToMe > 0) {
+                  <strong class="font-semibold text-emerald-800">
+                    Te deben {{ totals.owedToMe.toFixed(2) | money: 'USD' }}
+                  </strong>
+                }
+                @if (totals.owedToMe > 0 && totals.iOwe > 0) {
+                  ·
+                }
+                @if (totals.iOwe > 0) {
+                  <strong class="font-semibold text-rose-700">
+                    Debes {{ totals.iOwe.toFixed(2) | money: 'USD' }}
+                  </strong>
+                }
+              </p>
+            }
             <button
               type="button"
               (click)="clearFilters()"
@@ -224,11 +263,18 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 })
 export class HistoryPageComponent implements OnInit {
   private readonly financeService = inject(FinanceService);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly categoryOptions: { value: 'all' | 'individual' | 'group'; label: string }[] = [
     { value: 'all', label: 'Todos' },
     { value: 'individual', label: 'Personas' },
     { value: 'group', label: 'Salidas' },
+  ];
+
+  protected readonly directionOptions: { value: DebtDirection | null; label: string }[] = [
+    { value: null, label: 'Ambas' },
+    { value: 'owed_to_me', label: 'Me deben' },
+    { value: 'i_owe', label: 'Debo' },
   ];
 
   protected readonly loading = signal(true);
@@ -237,12 +283,54 @@ export class HistoryPageComponent implements OnInit {
   protected readonly error = signal<string | null>(null);
 
   protected readonly category = signal<'all' | 'individual' | 'group'>('all');
+  protected readonly directionFilter = signal<DebtDirection | null>(null);
   protected readonly statusFilter = signal<HistoryStatus | null>(null);
   protected readonly personFilter = signal('');
   protected readonly dateFrom = signal('');
   protected readonly dateTo = signal('');
 
+  protected readonly filteredDebtTotals = computed(() => {
+    let owedToMe = 0;
+    let iOwe = 0;
+    for (const item of this.items()) {
+      if (item.event_type === 'debt' && item.status === 'open') {
+        const amt = Number.parseFloat(item.remaining_amount) || 0;
+        if (item.direction === 'owed_to_me') {
+          owedToMe += amt;
+        } else {
+          iOwe += amt;
+        }
+      }
+    }
+    return owedToMe > 0 || iOwe > 0 ? { owedToMe, iOwe } : null;
+  });
+
   ngOnInit(): void {
+    const qp = this.route.snapshot.queryParamMap;
+    const cat = qp.get('category');
+    if (cat === 'all' || cat === 'individual' || cat === 'group') {
+      this.category.set(cat);
+    }
+    const dir = qp.get('direction');
+    if (dir === 'owed_to_me' || dir === 'i_owe') {
+      this.directionFilter.set(dir);
+    }
+    const st = qp.get('status');
+    if (
+      st === 'open' ||
+      st === 'settled' ||
+      st === 'cancelled' ||
+      st === 'pending' ||
+      st === 'confirmed' ||
+      st === 'rejected'
+    ) {
+      this.statusFilter.set(st);
+    }
+    const person = qp.get('person');
+    if (person) {
+      this.personFilter.set(person);
+    }
+
     this.loadHistory();
     this.financeService.getGroupOutings().subscribe({
       next: (res) => this.outings.set(res.items),
@@ -270,6 +358,7 @@ export class HistoryPageComponent implements OnInit {
   protected hasActiveFilters(): boolean {
     return (
       this.category() !== 'all' ||
+      this.directionFilter() !== null ||
       this.statusFilter() !== null ||
       this.personFilter().trim().length > 0 ||
       this.dateFrom().length > 0 ||
@@ -279,6 +368,11 @@ export class HistoryPageComponent implements OnInit {
 
   protected setCategory(value: 'all' | 'individual' | 'group'): void {
     this.category.set(value);
+    this.loadHistory();
+  }
+
+  protected setDirection(value: DebtDirection | null): void {
+    this.directionFilter.set(value);
     this.loadHistory();
   }
 
@@ -305,6 +399,7 @@ export class HistoryPageComponent implements OnInit {
 
   protected clearFilters(): void {
     this.category.set('all');
+    this.directionFilter.set(null);
     this.statusFilter.set(null);
     this.personFilter.set('');
     this.dateFrom.set('');
@@ -319,6 +414,7 @@ export class HistoryPageComponent implements OnInit {
     this.financeService
       .getHistory({
         category: this.category(),
+        direction: this.directionFilter(),
         status: this.statusFilter(),
         person: this.personFilter(),
         date_from: this.dateFrom() || undefined,

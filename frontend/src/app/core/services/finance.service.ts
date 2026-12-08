@@ -8,6 +8,7 @@ import {
   CreatePaymentPayload,
   DashboardResponse,
   DebtDetail,
+  DebtDirection,
   DebtListResponse,
   ExpenseMutationResponse,
   GroupExpensePreviewResponse,
@@ -19,6 +20,7 @@ import {
   HistoryStatus,
   PaymentMutationResponse,
   PendingConfirmationListResponse,
+  PersonalStatsResponse,
   RejectPaymentPayload,
   UserDirectoryResponse,
 } from '../models/finance.model';
@@ -130,6 +132,7 @@ export class FinanceService {
 
   getHistory(filters?: {
     category?: 'all' | 'individual' | 'group';
+    direction?: DebtDirection | null;
     status?: HistoryStatus | null;
     person?: string;
     date_from?: string;
@@ -138,6 +141,9 @@ export class FinanceService {
     let params = new HttpParams();
     if (filters?.category) {
       params = params.set('category', filters.category);
+    }
+    if (filters?.direction) {
+      params = params.set('direction', filters.direction);
     }
     if (filters?.status) {
       params = params.set('status', filters.status);
@@ -152,5 +158,16 @@ export class FinanceService {
       params = params.set('date_to', filters.date_to);
     }
     return this.http.get<HistoryListResponse>('/api/history', { params });
+  }
+
+  getStats(filters?: { date_from?: string; date_to?: string }): Observable<PersonalStatsResponse> {
+    let params = new HttpParams();
+    if (filters?.date_from) {
+      params = params.set('date_from', filters.date_from);
+    }
+    if (filters?.date_to) {
+      params = params.set('date_to', filters.date_to);
+    }
+    return this.http.get<PersonalStatsResponse>('/api/stats', { params });
   }
 }
