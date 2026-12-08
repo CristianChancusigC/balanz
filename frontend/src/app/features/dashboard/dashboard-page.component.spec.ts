@@ -64,6 +64,10 @@ describe('DashboardPageComponent', () => {
       ],
     });
 
+    const pendingReq = httpMock.expectOne('/api/payments/pending-confirmations');
+    expect(pendingReq.request.method).toBe('GET');
+    pendingReq.flush({ items: [], total: 0 });
+
     await fixture.whenStable();
     fixture.detectChanges();
 

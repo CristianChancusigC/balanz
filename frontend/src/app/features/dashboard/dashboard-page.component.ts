@@ -1,7 +1,12 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { DashboardResponse } from '../../core/models/finance.model';
+import {
+  DashboardResponse,
+  PaymentMethod,
+  PendingConfirmationItem,
+} from '../../core/models/finance.model';
 import { AuthService } from '../../core/services/auth.service';
 import { FinanceService } from '../../core/services/finance.service';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
@@ -32,6 +37,12 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
           Registrar gasto
         </a>
       </header>
+
+      @if (feedback(); as msg) {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {{ msg }}
+        </div>
+      }
 
       @if (error(); as err) {
         <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -67,14 +78,130 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             <p class="mt-1 text-xs text-stone-500">Saldo pendiente por pagar</p>
           </article>
 
-          <article class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
+          <article
+            class="rounded-2xl border bg-white p-5 shadow-xs"
+            [class.border-amber-300]="data.pending_confirmations_count > 0"
+            [class.border-stone-200]="data.pending_confirmations_count === 0"
+          >
             <p class="text-xs font-medium uppercase tracking-wide text-stone-500">Abonos por confirmar</p>
-            <p class="mt-2 text-2xl font-bold tabular-nums text-stone-900">
+            <p
+              class="mt-2 text-2xl font-bold tabular-nums"
+              [class.text-amber-700]="data.pending_confirmations_count > 0"
+              [class.text-stone-900]="data.pending_confirmations_count === 0"
+            >
               {{ data.pending_confirmations_count }}
             </p>
             <p class="mt-1 text-xs text-stone-500">Pagos recibidos pendientes</p>
           </article>
         </section>
+
+        <!-- Bandeja interactiva de abonos por confirmar -->
+        @if (pendingConfirmations().length > 0) {
+          <section
+            class="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5 space-y-3"
+            aria-label="Abonos por confirmar"
+          >
+            <div>
+              <h2 class="text-base font-semibold text-amber-950">Abonos por confirmar</h2>
+              <p class="text-xs text-amber-900/80">
+                Revisa y confirma los abonos que te han informado antes de descontarlos del saldo.
+              </p>
+            </div>
+
+            <div class="space-y-2.5">
+              @for (item of pendingConfirmations(); track item.payment_id) {
+                <article class="rounded-xl border border-amber-200/80 bg-white p-4 shadow-xs">
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <p class="text-base font-bold tabular-nums text-stone-900">
+                          {{ item.amount | money: item.currency }}
+                        </p>
+                        <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                          {{ methodLabel(item.payment_method) }}
+                        </span>
+                      </div>
+                      <p class="mt-1 text-xs text-stone-600">
+                        <strong class="font-medium text-stone-900">{{ item.debtor_name }}</strong>
+                        ·
+                        <a [routerLink]="['/debts', item.debt_id]" class="text-emerald-800 hover:underline">
+                          {{ item.expense_title }}
+                        </a>
+                      </p>
+                      @if (item.note) {
+                        <p class="mt-1 text-xs text-stone-500">“{{ item.note }}”</p>
+                      }
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                      @if (confirmingId() === item.payment_id) {
+                        <button
+                          type="button"
+                          (click)="onConfirmPending(item.payment_id)"
+                          [disabled]="processingId() === item.payment_id"
+                          class="min-h-10 rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                        >
+                          {{ processingId() === item.payment_id ? 'Confirmando…' : 'Confirmar recepción' }}
+                        </button>
+                        <button
+                          type="button"
+                          (click)="confirmingId.set(null)"
+                          class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          (click)="startConfirm(item.payment_id)"
+                          class="min-h-10 rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900 cursor-pointer"
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          (click)="startReject(item.payment_id)"
+                          class="min-h-10 rounded-xl border border-red-200 px-3.5 text-xs font-semibold text-red-800 hover:bg-red-50 cursor-pointer"
+                        >
+                          Rechazar
+                        </button>
+                      }
+                    </div>
+                  </div>
+
+                  @if (rejectingId() === item.payment_id) {
+                    <div class="mt-3 flex flex-col gap-2 border-t border-stone-100 pt-3 sm:flex-row">
+                      <input
+                        type="text"
+                        [value]="rejectionNote()"
+                        (input)="onRejectionNoteInput($event)"
+                        placeholder="Motivo del rechazo (opcional)"
+                        class="min-h-10 flex-1 rounded-xl border border-stone-300 px-3 text-sm"
+                      />
+                      <div class="flex gap-2">
+                        <button
+                          type="button"
+                          (click)="onRejectPending(item.payment_id)"
+                          [disabled]="processingId() === item.payment_id"
+                          class="min-h-10 rounded-xl bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {{ processingId() === item.payment_id ? 'Rechazando…' : 'Confirmar rechazo' }}
+                        </button>
+                        <button
+                          type="button"
+                          (click)="rejectingId.set(null)"
+                          class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </article>
+              }
+            </div>
+          </section>
+        }
 
         <section class="space-y-3" aria-label="Movimientos recientes">
           <div class="flex items-center justify-between">
@@ -167,17 +294,91 @@ export class DashboardPageComponent implements OnInit {
 
   protected readonly loading = signal(true);
   protected readonly dashboard = signal<DashboardResponse | null>(null);
+  protected readonly pendingConfirmations = signal<PendingConfirmationItem[]>([]);
   protected readonly error = signal<string | null>(null);
+  protected readonly feedback = signal<string | null>(null);
+  protected readonly confirmingId = signal<string | null>(null);
+  protected readonly rejectingId = signal<string | null>(null);
+  protected readonly processingId = signal<string | null>(null);
+  protected readonly rejectionNote = signal('');
 
   ngOnInit(): void {
-    this.loadDashboard();
+    this.loadAll();
   }
 
   protected asNumber(value: string): number {
     return Number.parseFloat(value) || 0;
   }
 
-  private loadDashboard(): void {
+  protected methodLabel(method: PaymentMethod): string {
+    if (method === 'cash') return 'Efectivo';
+    if (method === 'transfer') return 'Transferencia';
+    return 'Otro';
+  }
+
+  protected startConfirm(paymentId: string): void {
+    this.rejectingId.set(null);
+    this.confirmingId.set(paymentId);
+  }
+
+  protected startReject(paymentId: string): void {
+    this.confirmingId.set(null);
+    this.rejectionNote.set('');
+    this.rejectingId.set(paymentId);
+  }
+
+  protected onRejectionNoteInput(event: Event): void {
+    this.rejectionNote.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onConfirmPending(paymentId: string): void {
+    this.processingId.set(paymentId);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    this.financeService.confirmPayment(paymentId).subscribe({
+      next: (res) => {
+        this.processingId.set(null);
+        this.confirmingId.set(null);
+        this.feedback.set(
+          res.debt.status === 'settled'
+            ? 'Abono confirmado. ¡Deuda saldada!'
+            : 'Abono confirmado y descontado del saldo.',
+        );
+        this.loadAll();
+      },
+      error: (err: unknown) => {
+        this.processingId.set(null);
+        this.confirmingId.set(null);
+        this.error.set(this.extractError(err, 'No se pudo confirmar el abono.'));
+      },
+    });
+  }
+
+  protected onRejectPending(paymentId: string): void {
+    this.processingId.set(paymentId);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    this.financeService
+      .rejectPayment(paymentId, { rejection_note: this.rejectionNote().trim() || null })
+      .subscribe({
+        next: () => {
+          this.processingId.set(null);
+          this.rejectingId.set(null);
+          this.rejectionNote.set('');
+          this.feedback.set('Abono rechazado. El saldo no fue modificado.');
+          this.loadAll();
+        },
+        error: (err: unknown) => {
+          this.processingId.set(null);
+          this.rejectingId.set(null);
+          this.error.set(this.extractError(err, 'No se pudo rechazar el abono.'));
+        },
+      });
+  }
+
+  private loadAll(): void {
     this.loading.set(true);
     this.error.set(null);
 
@@ -191,5 +392,17 @@ export class DashboardPageComponent implements OnInit {
         this.loading.set(false);
       },
     });
+
+    this.financeService.getPendingConfirmations().subscribe({
+      next: (res) => this.pendingConfirmations.set(res.items),
+      error: () => this.pendingConfirmations.set([]),
+    });
+  }
+
+  private extractError(err: unknown, fallback: string): string {
+    if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') {
+      return err.error.detail;
+    }
+    return fallback;
   }
 }
