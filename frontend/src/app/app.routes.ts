@@ -35,6 +35,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'outings/:id',
+        loadComponent: () =>
+          import('./features/expenses/outing-detail-page.component').then(
+            (m) => m.OutingDetailPageComponent,
+          ),
+      },
+      {
         path: 'debts/:id',
         loadComponent: () =>
           import('./features/debts/debt-detail-page.component').then(
