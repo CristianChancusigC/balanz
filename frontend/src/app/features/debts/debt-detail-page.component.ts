@@ -1,14 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
-import { DebtDetail } from '../../core/models/finance.model';
+import { DebtDetail, PaymentMethod } from '../../core/models/finance.model';
 import { FinanceService } from '../../core/services/finance.service';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-debt-detail-page',
-  imports: [RouterLink, MoneyPipe],
+  imports: [RouterLink, ReactiveFormsModule, MoneyPipe],
   template: `
     <div class="space-y-6">
       <header class="flex items-center justify-between gap-3">
@@ -137,7 +138,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             </div>
             @if (asNumber(item.pending_amount) > 0) {
               <p class="mt-2 text-xs text-amber-800">
-                Hay {{ item.pending_amount | money: item.currency }} en abonos por confirmar (aún no reducen el saldo).
+                Hay {{ item.pending_amount | money: item.currency }} en abonos por confirmar (no reducen el saldo hasta ser confirmados).
               </p>
             }
           </div>
@@ -181,23 +182,214 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
           }
         </section>
 
+        <!-- Registrar abono -->
+        @if (item.can_submit_payment) {
+          <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 class="text-base font-semibold text-stone-900">
+                  {{
+                    item.is_guest_external_payment_mode
+                      ? 'Registrar abono recibido de invitado'
+                      : 'Registrar abono'
+                  }}
+                </h2>
+                <p class="mt-0.5 text-xs text-stone-600">
+                  @if (item.is_guest_external_payment_mode) {
+                    Como este participante es invitado sin cuenta, el abono se registra como confirmado con tu trazabilidad.
+                  } @else {
+                    El abono quedará “Por confirmar” hasta que {{ item.counterparty.current_display_name }} lo apruebe.
+                  }
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="fillFullAvailable(item.available_to_propose)"
+                class="min-h-9 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+              >
+                Completar {{ item.available_to_propose | money: item.currency }}
+              </button>
+            </div>
+
+            <form
+              [formGroup]="paymentForm"
+              (ngSubmit)="onSubmitPayment(item)"
+              class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
+              novalidate
+            >
+              <div>
+                <label for="pay_amount" class="block text-sm font-medium text-stone-700">
+                  Monto ({{ item.currency }})
+                </label>
+                <input
+                  id="pay_amount"
+                  type="text"
+                  inputmode="decimal"
+                  formControlName="amount"
+                  [placeholder]="item.available_to_propose"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+                <p class="mt-1 text-xs text-stone-500">
+                  Cupo disponible: {{ item.available_to_propose | money: item.currency }}
+                </p>
+              </div>
+
+              <div>
+                <label for="payment_method" class="block text-sm font-medium text-stone-700">Método</label>
+                <select
+                  id="payment_method"
+                  formControlName="payment_method"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                >
+                  <option value="transfer">Transferencia</option>
+                  <option value="cash">Efectivo</option>
+                  <option value="other">Otro</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label for="pay_note" class="block text-sm font-medium text-stone-700">Nota opcional</label>
+                <input
+                  id="pay_note"
+                  type="text"
+                  formControlName="note"
+                  placeholder="Ej. Transferencia Banco Pichincha, pago en efectivo"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+              </div>
+
+              <div class="sm:col-span-2 flex justify-end">
+                <button
+                  type="submit"
+                  [disabled]="submittingPayment()"
+                  class="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-800 px-5 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                >
+                  {{
+                    submittingPayment()
+                      ? 'Registrando…'
+                      : item.is_guest_external_payment_mode
+                        ? 'Registrar pago recibido'
+                        : 'Informar abono'
+                  }}
+                </button>
+              </div>
+            </form>
+          </section>
+        }
+
+        <!-- Historial de abonos de esta deuda -->
         <section class="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
-          <h2 class="text-base font-semibold text-stone-900">Abonos</h2>
+          <h2 class="text-base font-semibold text-stone-900">Abonos registrados</h2>
+
           @if (item.payments.length === 0) {
-            <p class="mt-1 text-sm text-stone-600">
-              Aún no hay abonos registrados. El flujo de registro y doble confirmación de abonos se habilitará en la Fase 3.
-            </p>
+            <p class="mt-2 text-sm text-stone-600">Aún no hay abonos registrados en esta deuda.</p>
           } @else {
-            <ul class="mt-3 divide-y divide-stone-100">
+            <div class="mt-4 space-y-3">
               @for (p of item.payments; track p.id) {
-                <li class="flex items-center justify-between py-2.5 text-sm">
-                  <div>
-                    <p class="font-medium text-stone-900">{{ p.amount | money: item.currency }}</p>
-                    <p class="text-xs text-stone-500">{{ p.payment_method }} · {{ p.status }}</p>
+                <article class="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <p class="text-base font-bold tabular-nums text-stone-900">
+                          {{ p.amount | money: item.currency }}
+                        </p>
+                        <span
+                          class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                          [class.bg-amber-100]="p.status === 'pending'"
+                          [class.text-amber-900]="p.status === 'pending'"
+                          [class.bg-emerald-100]="p.status === 'confirmed'"
+                          [class.text-emerald-900]="p.status === 'confirmed'"
+                          [class.bg-red-100]="p.status === 'rejected'"
+                          [class.text-red-900]="p.status === 'rejected'"
+                        >
+                          {{ statusLabel(p.status) }}
+                        </span>
+                        <span class="text-xs text-stone-500">{{ methodLabel(p.payment_method) }}</span>
+                      </div>
+
+                      @if (p.submitted_by_name) {
+                        <p class="text-xs text-stone-600">Registrado por {{ p.submitted_by_name }}</p>
+                      }
+                      @if (p.note) {
+                        <p class="text-sm text-stone-700">{{ p.note }}</p>
+                      }
+                      @if (p.status === 'rejected' && p.rejection_note) {
+                        <p class="text-xs font-medium text-red-800">
+                          Motivo de rechazo: {{ p.rejection_note }}
+                        </p>
+                      }
+                    </div>
+
+                    <!-- Acciones del acreedor sobre abonos pendientes -->
+                    @if (item.direction === 'owed_to_me' && p.status === 'pending' && item.status === 'open') {
+                      <div class="flex flex-wrap gap-2">
+                        @if (confirmingPaymentId() === p.id) {
+                          <button
+                            type="button"
+                            (click)="onConfirmPayment(p.id)"
+                            [disabled]="processingPaymentId() === p.id"
+                            class="min-h-10 rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                          >
+                            {{ processingPaymentId() === p.id ? 'Confirmando…' : 'Confirmar recepción' }}
+                          </button>
+                          <button
+                            type="button"
+                            (click)="confirmingPaymentId.set(null)"
+                            class="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        } @else {
+                          <button
+                            type="button"
+                            (click)="startConfirmPayment(p.id)"
+                            class="min-h-10 rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900 cursor-pointer"
+                          >
+                            Confirmar
+                          </button>
+                          <button
+                            type="button"
+                            (click)="startRejectPayment(p.id)"
+                            class="min-h-10 rounded-xl border border-red-200 bg-white px-3.5 text-xs font-semibold text-red-800 hover:bg-red-50 cursor-pointer"
+                          >
+                            Rechazar
+                          </button>
+                        }
+                      </div>
+                    }
                   </div>
-                </li>
+
+                  @if (rejectingPaymentId() === p.id) {
+                    <div class="mt-3 flex flex-col gap-2 border-t border-stone-200 pt-3 sm:flex-row">
+                      <input
+                        type="text"
+                        [value]="rejectionNote()"
+                        (input)="onRejectionNoteInput($event)"
+                        placeholder="Motivo del rechazo (opcional)"
+                        class="min-h-10 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm"
+                      />
+                      <div class="flex gap-2">
+                        <button
+                          type="button"
+                          (click)="onRejectPayment(p.id)"
+                          [disabled]="processingPaymentId() === p.id"
+                          class="min-h-10 rounded-xl bg-red-700 px-4 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {{ processingPaymentId() === p.id ? 'Rechazando…' : 'Confirmar rechazo' }}
+                        </button>
+                        <button
+                          type="button"
+                          (click)="rejectingPaymentId.set(null)"
+                          class="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </article>
               }
-            </ul>
+            </div>
           }
         </section>
       }
@@ -207,6 +399,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 export class DebtDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly financeService = inject(FinanceService);
+  private readonly fb = inject(FormBuilder);
 
   protected readonly loading = signal(true);
   protected readonly debt = signal<DebtDetail | null>(null);
@@ -214,6 +407,17 @@ export class DebtDetailPageComponent implements OnInit {
   protected readonly feedback = signal<string | null>(null);
   protected readonly confirmingCancel = signal(false);
   protected readonly cancelling = signal(false);
+  protected readonly submittingPayment = signal(false);
+  protected readonly confirmingPaymentId = signal<string | null>(null);
+  protected readonly rejectingPaymentId = signal<string | null>(null);
+  protected readonly processingPaymentId = signal<string | null>(null);
+  protected readonly rejectionNote = signal('');
+
+  protected readonly paymentForm = this.fb.nonNullable.group({
+    amount: ['', [Validators.required, Validators.pattern(/^\d+(\.\d{1,2})?$/)]],
+    payment_method: ['transfer' as PaymentMethod, [Validators.required]],
+    note: ['', [Validators.maxLength(300)]],
+  });
 
   protected readonly progressPercent = computed(() => {
     const item = this.debt();
@@ -242,6 +446,127 @@ export class DebtDetailPageComponent implements OnInit {
     return Number.parseFloat(value) || 0;
   }
 
+  protected methodLabel(method: PaymentMethod): string {
+    if (method === 'cash') return 'Efectivo';
+    if (method === 'transfer') return 'Transferencia';
+    return 'Otro';
+  }
+
+  protected statusLabel(status: string): string {
+    if (status === 'pending') return 'Por confirmar';
+    if (status === 'confirmed') return 'Confirmado';
+    if (status === 'rejected') return 'Rechazado';
+    return status;
+  }
+
+  protected fillFullAvailable(available: string): void {
+    this.paymentForm.controls.amount.setValue(available);
+  }
+
+  protected onSubmitPayment(item: DebtDetail): void {
+    this.error.set(null);
+    this.feedback.set(null);
+
+    if (this.paymentForm.invalid) {
+      this.paymentForm.markAllAsTouched();
+      this.error.set('Ingresa un monto positivo válido (máx. 2 decimales).');
+      return;
+    }
+
+    const raw = this.paymentForm.getRawValue();
+    const numAmount = Number.parseFloat(raw.amount);
+    if (Number.isNaN(numAmount) || numAmount <= 0) {
+      this.error.set('El monto del abono debe ser mayor que cero.');
+      return;
+    }
+
+    this.submittingPayment.set(true);
+    this.financeService
+      .submitPayment(item.id, {
+        amount: numAmount.toFixed(2),
+        payment_method: raw.payment_method,
+        note: raw.note.trim() || null,
+      })
+      .subscribe({
+        next: (res) => {
+          this.submittingPayment.set(false);
+          this.debt.set(res.debt);
+          this.paymentForm.reset({ amount: '', payment_method: 'transfer', note: '' });
+          this.feedback.set(
+            res.payment.status === 'confirmed'
+              ? 'Pago recibido registrado y descontado del saldo.'
+              : 'Abono registrado como “Por confirmar”.',
+          );
+        },
+        error: (err: unknown) => {
+          this.submittingPayment.set(false);
+          this.error.set(this.extractError(err, 'No se pudo registrar el abono.'));
+        },
+      });
+  }
+
+  protected startConfirmPayment(paymentId: string): void {
+    this.rejectingPaymentId.set(null);
+    this.confirmingPaymentId.set(paymentId);
+  }
+
+  protected startRejectPayment(paymentId: string): void {
+    this.confirmingPaymentId.set(null);
+    this.rejectionNote.set('');
+    this.rejectingPaymentId.set(paymentId);
+  }
+
+  protected onRejectionNoteInput(event: Event): void {
+    this.rejectionNote.set((event.target as HTMLInputElement).value);
+  }
+
+  protected onConfirmPayment(paymentId: string): void {
+    this.processingPaymentId.set(paymentId);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    this.financeService.confirmPayment(paymentId).subscribe({
+      next: (res) => {
+        this.processingPaymentId.set(null);
+        this.confirmingPaymentId.set(null);
+        this.debt.set(res.debt);
+        this.feedback.set(
+          res.debt.status === 'settled'
+            ? 'Abono confirmado. ¡La deuda quedó saldada!'
+            : 'Abono confirmado y descontado del saldo pendiente.',
+        );
+      },
+      error: (err: unknown) => {
+        this.processingPaymentId.set(null);
+        this.confirmingPaymentId.set(null);
+        this.error.set(this.extractError(err, 'No se pudo confirmar el abono.'));
+      },
+    });
+  }
+
+  protected onRejectPayment(paymentId: string): void {
+    this.processingPaymentId.set(paymentId);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    this.financeService
+      .rejectPayment(paymentId, { rejection_note: this.rejectionNote().trim() || null })
+      .subscribe({
+        next: (res) => {
+          this.processingPaymentId.set(null);
+          this.rejectingPaymentId.set(null);
+          this.rejectionNote.set('');
+          this.debt.set(res.debt);
+          this.feedback.set('Abono rechazado. El saldo pendiente no fue modificado.');
+        },
+        error: (err: unknown) => {
+          this.processingPaymentId.set(null);
+          this.rejectingPaymentId.set(null);
+          this.error.set(this.extractError(err, 'No se pudo rechazar el abono.'));
+        },
+      });
+  }
+
   protected onConfirmCancel(expenseId: string): void {
     this.cancelling.set(true);
     this.error.set(null);
@@ -260,11 +585,7 @@ export class DebtDetailPageComponent implements OnInit {
       error: (err: unknown) => {
         this.cancelling.set(false);
         this.confirmingCancel.set(false);
-        if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') {
-          this.error.set(err.error.detail);
-        } else {
-          this.error.set('No se pudo cancelar el gasto.');
-        }
+        this.error.set(this.extractError(err, 'No se pudo cancelar el gasto.'));
       },
     });
   }
@@ -285,5 +606,12 @@ export class DebtDetailPageComponent implements OnInit {
         }
       },
     });
+  }
+
+  private extractError(err: unknown, fallback: string): string {
+    if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') {
+      return err.error.detail;
+    }
+    return fallback;
   }
 }
