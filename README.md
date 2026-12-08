@@ -7,7 +7,7 @@ Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos en
 ## Documentación principal
 
 - Documento maestro del proyecto: [Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md](./Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md)
-- Contratos de API (Fases 1–4): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
+- Contratos de API (Fases 1–5): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
 - Arquitectura de seguridad: [docs/architecture/security.md](./docs/architecture/security.md)
 - Registro de decisiones arquitectónicas: [docs/decisions/ADR-001-stack-and-auth-foundation.md](./docs/decisions/ADR-001-stack-and-auth-foundation.md)
 - Infraestructura local, Vercel Hobby y Neon Free: [infra/README.md](./infra/README.md)
@@ -99,4 +99,5 @@ npm test -- --watch=false
 - **Fase 1 — Fundamentos y seguridad:** completada, conectada a Neon Free y mergeada en `develop`.
 - **Fase 2 — Gastos individuales:** completada, validada en Vercel + Neon y mergeada en `develop`.
 - **Fase 3 — Pagos y doble confirmación (MVP):** completada, validada en Vercel + Neon y mergeada en `develop` y `main`.
-- **Fase 4 — Salidas grupales (V1):** implementación completada (`Tareas 4.1` a `4.4` listas en `feat/phase-4-group-outings`); lista para validar en Vercel Preview y abrir PR hacia `develop` (no requiere nuevas migraciones en Neon).
+- **Fase 4 — Salidas grupales (V1):** completada y mergeada en `develop`.
+- **Fase 5 — Estadísticas y pulido:** implementación completada (`Tareas 5.1` a `5.5` listas en `feat/phase-5-stats-and-polish`), incluyendo estadísticas personales (`/stats`), filtros quién me debe / a quién debo, paleta de colores por variables CSS (`frontend/src/styles.css`) con modo claro/oscuro en configuraciones y mejora de factura total en salidas grupales; lista para validar en Vercel Preview y abrir PR hacia `develop` (no requiere nuevas migraciones en Neon).

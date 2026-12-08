@@ -1,4 +1,4 @@
-# Contratos de API — Balanz (Fases 1–4)
+# Contratos de API — Balanz (Fases 1–5)
 
 Todos los endpoints se exponen bajo `/api/*` en la misma origin que la SPA Angular (`proxy.conf.json` en local, `vercel.json` en Vercel).
 
@@ -225,7 +225,7 @@ Cancela lógicamente un gasto (`status = 'cancelled'`) y sus deudas asociadas si
 - **409 Conflict:** gasto ya cancelado o con abonos pendientes/confirmados.
 
 ### `GET /api/dashboard`
-Resumen personal del usuario autenticado (saldos calculados solo con abonos `confirmed`; `pending` no reduce saldo):
+Resumen personal del usuario autenticado (saldos calculados solo con abonos `confirmed`; `pending` no reduce saldo), incluyendo el desglose abierto por persona (`people_balances`):
 ```json
 {
   "currency": "USD",
@@ -234,7 +234,18 @@ Resumen personal del usuario autenticado (saldos calculados solo con abonos `con
   "net_balance": "10.50",
   "pending_confirmations_count": 0,
   "open_debts_count": 2,
-  "recent_debts": [ /* últimos 5 DebtItemResponse */ ]
+  "recent_debts": [ /* últimos 5 DebtItemResponse */ ],
+  "people_balances": [
+    {
+      "person_key": "user:uuid",
+      "display_name": "David",
+      "is_guest_unlinked": false,
+      "owed_to_me": "15.00",
+      "i_owe": "0.00",
+      "net_balance": "15.00",
+      "open_debts_count": 1
+    }
+  ]
 }
 ```
 
@@ -243,7 +254,7 @@ Resumen personal del usuario autenticado (saldos calculados solo con abonos `con
 - `GET /api/debts/{debt_id}`: detalle completo de deuda propia (incluyendo `payments`, `confirmed_paid`, `pending_amount`, `remaining_amount`, `can_cancel_expense`). Devuelve `404` ante terceros no participantes.
 
 ### `GET /api/history`
-Historial cronológico propio (reúne tanto `event_type: "debt"` como `event_type: "payment"`) con filtros opcionales: `category` (`all | individual | group`), `status` (`open | settled | cancelled | pending | confirmed | rejected`), `person`, `date_from`, `date_to`.
+Historial cronológico propio (reúne tanto `event_type: "debt"` como `event_type: "payment"`) con filtros opcionales: `category` (`all | individual | group`), `direction` (`owed_to_me | i_owe`), `status` (`open | settled | cancelled | pending | confirmed | rejected`), `person`, `date_from`, `date_to`.
 
 ---
 
@@ -339,3 +350,40 @@ Devuelve el detalle completo de una salida grupal (`participants`, aportes, cuot
 
 - **200 OK:** `GroupOutingDetailResponse`.
 - **404 Not Found:** salida inexistente, gasto no grupal o tercero no participante (aislamiento estricto de privacidad).
+
+---
+
+## Estadísticas personales (Fase 5)
+
+### `GET /api/stats`
+Devuelve las estadísticas personales del usuario autenticado con aislamiento estricto (nunca incluye datos de terceros; excluye gastos `cancelled` y solo suma abonos `confirmed`).
+
+- **Query params opcionales:** `date_from` (`YYYY-MM-DD`), `date_to` (`YYYY-MM-DD`).
+- **200 OK:**
+  ```json
+  {
+    "currency": "USD",
+    "date_from": null,
+    "date_to": null,
+    "owed_to_me_total": "65.00",
+    "i_owe_total": "12.00",
+    "net_balance": "53.00",
+    "confirmed_payments_received": "10.00",
+    "confirmed_payments_sent": "0.00",
+    "confirmed_payments_total": "10.00",
+    "pending_payments_count": 0,
+    "total_paid_amount": "100.00",
+    "total_personal_share": "37.00",
+    "group_outings_count": 1,
+    "individual_expenses_count": 1,
+    "monthly_spending": [
+      {"month": "2026-11", "personal_share": "25.00", "paid_amount": "100.00", "expenses_count": 1}
+    ],
+    "top_counterparties": [
+      {"person_key": "user:uuid", "display_name": "Sofía", "is_guest_unlinked": false, "interactions_count": 2, "open_owed_to_me": "25.00", "open_i_owe": "12.00"}
+    ],
+    "people_balances": [ /* PersonBalanceSummary[] */ ]
+  }
+  ```
+- **Regla clave:** distingue entre `total_paid_amount` (lo desembolsado por el usuario) y `total_personal_share` (su cuota personal real).
+- **401 Unauthorized:** sin sesión válida.

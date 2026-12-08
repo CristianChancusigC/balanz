@@ -1,10 +1,10 @@
-# Arquitectura de seguridad — Balanz (Fase 1)
+# Arquitectura de seguridad — Balanz (Fases 1–5)
 
 ## 1. Principios aplicados
 
 - **Autorización exclusivamente en servidor:** FastAPI verifica sesión, estado activo (`is_active`) y rol (`admin`/`member`) en cada endpoint protegido. Los guards de Angular son únicamente UX.
 - **Sin registro público:** las cuentas son creadas únicamente por administradores o mediante el CLI de bootstrap (`python -m app.cli create-admin`).
-- **Sin tokens en `localStorage`:** el frontend no almacena secretos ni tokens en almacenamiento web accesible a JavaScript.
+- **Sin tokens en `localStorage`:** el frontend nunca almacena sesiones, secretos ni datos financieros en almacenamiento web accesible a JavaScript (únicamente la preferencia visual `balanz_theme = "light" | "dark"`).
 - **Aislamiento de base de datos:** solo FastAPI se conecta a PostgreSQL/Neon mediante credenciales privadas en variables de entorno.
 
 ## 2. Almacenamiento de contraseñas
@@ -51,3 +51,10 @@
 - Cuando `effective_env == "production"`, FastAPI desactiva `/api/docs` y `/api/openapi.json`.
 - En entornos serverless (`VERCEL=1`, `preview`, `production`), SQLAlchemy utiliza `NullPool` para evitar agotar conexiones en Neon Free.
 - Los archivos `.env` locales permanecen ignorados por `.gitignore` y `.vercelignore`.
+
+## 7. Aislamiento financiero y estadísticas (Revisión Fase 5)
+
+- `GET /api/dashboard`, `GET /api/debts*`, `GET /api/history`, `GET /api/expenses/group*` y `GET /api/stats` filtran obligatoriamente por el `current_user.id` autenticado (incluyendo participaciones heredadas tras vinculación manual de invitados vía `guests.linked_user_id`).
+- Ningún endpoint revela balances, historial ni estadísticas de terceros; las consultas por ID ajeno responden `404 Not Found`.
+- Los gastos en estado `cancelled` quedan excluidos de los totales de gasto personal (`total_personal_share`), desembolso (`total_paid_amount`) y saldos pendientes.
+- Las mutaciones financieras (`expenses`, `debts/*/payments`, `payments/*/confirm|reject`, `guests`) exigen cookie `HttpOnly` activa y verificación CSRF same-origin (`verify_same_origin`).

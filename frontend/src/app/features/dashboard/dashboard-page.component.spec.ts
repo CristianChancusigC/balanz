@@ -62,6 +62,26 @@ describe('DashboardPageComponent', () => {
           settled_at: null,
         },
       ],
+      people_balances: [
+        {
+          person_key: 'guest:g-1',
+          display_name: 'Mateo',
+          is_guest_unlinked: true,
+          owed_to_me: '15.00',
+          i_owe: '0.00',
+          net_balance: '15.00',
+          open_debts_count: 1,
+        },
+        {
+          person_key: 'user:u-3',
+          display_name: 'Sofía',
+          is_guest_unlinked: false,
+          owed_to_me: '0.00',
+          i_owe: '4.50',
+          net_balance: '-4.50',
+          open_debts_count: 1,
+        },
+      ],
     });
 
     const pendingReq = httpMock.expectOne('/api/payments/pending-confirmations');
@@ -76,6 +96,16 @@ describe('DashboardPageComponent', () => {
     expect(text).toContain('USD 4.50');
     expect(text).toContain('Almuerzo');
     expect(text).toContain('Mateo');
+    expect(text).toContain('Sofía');
     expect(text).toContain('Invitado');
+
+    const comp = fixture.componentInstance as unknown as {
+      peopleFilter: { set: (v: 'all' | 'owed_to_me' | 'i_owe') => void };
+      filteredPeopleBalances: () => { display_name: string }[];
+    };
+    comp.peopleFilter.set('i_owe');
+    expect(comp.filteredPeopleBalances().map((p) => p.display_name)).toEqual(['Sofía']);
+    comp.peopleFilter.set('owed_to_me');
+    expect(comp.filteredPeopleBalances().map((p) => p.display_name)).toEqual(['Mateo']);
   });
 });

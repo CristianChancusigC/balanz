@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.8  
+**Versión:** 1.9  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** MVP publicado en `main` (Fases 0–3); V1 — Fase 4 completada en `feat/phase-4-group-outings`  
+**Estado:** Fases 0–4 integradas en `develop`; V1 — Fase 5 completada en `feat/phase-5-stats-and-polish`  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -750,19 +750,21 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Pruebas automatizadas (`50` backend `pytest` + `11` frontend Vitest) y contratos API actualizados.
 - [x] Validado en Vercel + Neon y promovido a `develop` y `main`.
 
-### Fase 4 — Salidas grupales *(Implementada en `feat/phase-4-group-outings`, lista para PR a `develop`)*
+### Fase 4 — Salidas grupales *(Completada y mergeada en `develop`)*
 - [x] Validación estricta de campos numéricos (`appDecimalInput`) para impedir letras y limitar a 2 decimales en todos los montos y porcentajes.
 - [x] Motor exacto de reparto (`equal`, `custom`, `percentage`) con redondeo determinista a centavos (Opción A) y minimización de transferencias con `Decimal`.
 - [x] Endpoints de salidas grupales sin grupos permanentes obligatorios: `POST /api/expenses/group/preview`, `POST /api/expenses/group`, `GET /api/expenses/group` y `GET /api/expenses/group/{expense_id}` (con aislamiento estricto de privacidad e integración nativa con abonos de Fase 3 y cancelación lógica).
 - [x] Frontend Angular 21: selector **Entre personas / Salida grupal** en `/expenses/new`, gestión de participantes (usuarios + invitados + creación rápida inline), vista previa antes de confirmar, detalle dedicado `/outings/:id` e historial de salidas en `/history`.
 - [x] Pruebas automatizadas (`53` pruebas backend `pytest` de motor/API/privacidad/pagos + `15` pruebas frontend Vitest de directiva numérica, creación con vista previa y detalle de salida) y contratos API actualizados.
-- [ ] Validación en Vercel Preview y promoción por PR a `develop`.
+- [x] Validación en Vercel Preview y promoción por PR a `develop`.
 
-### Fase 5 — Estadísticas y pulido
-- Dashboard ampliado.
-- Estadísticas personales.
-- Responsive y accesibilidad.
-- Pruebas end-to-end y revisión de seguridad.
+### Fase 5 — Estadísticas y pulido *(Implementada en `feat/phase-5-stats-and-polish`, lista para PR a `develop`)*
+- [x] Estadísticas personales (`GET /api/stats` y vista `/stats`): distinción entre monto pagado (`total_paid_amount`) y gasto personal real (`total_personal_share`), abonos confirmados del período, conteo de salidas grupales e individuales, gasto mensual y personas con más interacciones, con filtros de período.
+- [x] Dashboard ampliado (`people_balances` en `/api/dashboard`) y filtro **Quién me debe / A quién debo** (`direction=owed_to_me | i_owe` en `/api/history`), permitiendo ver rápidamente por persona cuánto te deben y cuánto debes.
+- [x] Sistema centralizado de variables CSS de paleta de colores (`--balanz-*` en `frontend/src/styles.css`) y selector de **Modo claro / Modo oscuro** desde Perfil y configuraciones (`/profile`).
+- [x] Mejora UX en salidas grupales (`/expenses/new`): ingreso del **valor total de la factura** con modalidad **Pagó una persona** (asignación automática del total) o **Pagaron por partes** (con indicador en vivo de faltante y botón rápido **Asignar restante**).
+- [x] Pulido responsive, accesibilidad (`aria-pressed`, `role="group"`, foco visible global), revisión de seguridad (`docs/architecture/security.md`) y pruebas automatizadas (`55` backend `pytest` + `17` frontend Vitest).
+- [ ] Validación en Vercel Preview y promoción por PR a `develop`.
 
 ### Fase 6 — V1.1
 - Calculadora privada.
