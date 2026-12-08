@@ -37,6 +37,8 @@ const ALLOWED_CONTROL_KEYS = new Set([
   'ArrowDown',
   'Home',
   'End',
+  'Unidentified',
+  'Process',
 ]);
 
 @Directive({
