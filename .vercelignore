@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+backend/.venv
+backend/.pytest_cache
+backend/.ruff_cache
+backend/tests
+backend/migrations
+backend/__pycache__
+frontend/node_modules
+frontend/.angular
+frontend/dist
+infra
+docs
+*.md

@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.0  
-**Fecha:** 5 de diciembre de 2026  
-**Estado:** Definición funcional y técnica inicial  
+**Versión:** 1.1  
+**Fecha:** 7 de diciembre de 2026  
+**Estado:** Decisiones técnicas de Fase 0 y Fase 1 confirmadas  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -259,6 +259,20 @@ Perfil y credenciales gestionados por el backend FastAPI.
 
 No guardar contraseñas ni PIN en texto plano. `password_hash` solo se utiliza en el backend y nunca se devuelve por API.
 
+#### `sessions`
+Sesiones opacas persistidas en PostgreSQL para autenticación con cookies `HttpOnly`.
+- `id UUID PRIMARY KEY`
+- `user_id UUID NOT NULL REFERENCES profiles(id)`
+- `token_hash TEXT UNIQUE NOT NULL` — hash criptográfico del token opaco de sesión; nunca almacenar el token en texto plano.
+- `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`
+- `expires_at TIMESTAMPTZ NOT NULL`
+- `revoked_at TIMESTAMPTZ NULL`
+- `last_seen_at TIMESTAMPTZ NULL`
+- `user_agent TEXT NULL`
+- `ip_address TEXT NULL`
+
+Permite revocación inmediata al cerrar sesión o desactivar una cuenta. Se crea junto con `profiles` en Fase 1.
+
 #### `guests`
 Participantes sin cuenta.
 - `id UUID PRIMARY KEY`
@@ -345,6 +359,7 @@ El usuario que confirma debe ser el acreedor registrado correspondiente. Los pag
 ### 6.2 Relaciones principales
 
 - `profiles` contiene las cuentas y perfiles gestionados por FastAPI.
+- `profiles` 1—N `sessions` (sesiones activas/revocadas).
 - `profiles` 1—N `expenses` (creador).
 - `expenses` 1—N `expense_participants`.
 - `expenses` 1—N `debts`.
@@ -371,10 +386,10 @@ Neon proporciona PostgreSQL gestionado, pero no reemplaza un servicio de autenti
 
 Login previsto:
 - El administrador crea las cuentas.
-- El usuario inicia sesión con email y contraseña.
+- El usuario inicia sesión con un único campo `identifier` (acepta `email` o `username`, normalizado en minúsculas y sin espacios en el backend) y contraseña.
 - No existe registro público en el MVP.
 - El usuario puede cambiar su contraseña.
-- El backend verifica las credenciales y crea una sesión segura.
+- El backend verifica las credenciales y crea una sesión opaca en PostgreSQL.
 - El administrador puede desactivar cuentas o iniciar un proceso de restablecimiento.
 
 No usar el nombre de usuario, número de empleado ni información pública como secreto.
@@ -382,16 +397,17 @@ No usar el nombre de usuario, número de empleado ni información pública como 
 ### 7.2 Implementación de autenticación
 
 - Guardar contraseñas únicamente como hashes seguros, nunca en texto plano. Usar Argon2id mediante una librería mantenida.
-- FastAPI valida credenciales y emite una sesión mediante cookie `HttpOnly`, `Secure` en producción y una política `SameSite` adecuada.
+- FastAPI valida credenciales y emite una sesión opaca persistida en PostgreSQL (`sessions`, almacenando únicamente el hash del token y nunca el token en texto plano) mediante cookie `HttpOnly`, `Secure` en producción y `SameSite=Lax`.
+- En producción (Vercel) se opera bajo topología **same-origin** (Angular + `/api/*` en el mismo dominio). En desarrollo local Angular usa `proxy.conf.json` para redirigir `/api/*` a FastAPI y mantener paridad con producción.
 - Proteger endpoints mediante dependencias de autenticación/autorización de FastAPI.
 - Validar el rol y el estado activo de la cuenta en el servidor en cada operación protegida.
-- Implementar cierre de sesión y expiración/renovación de sesión de forma segura.
+- Implementar cierre de sesión y expiración/renovación de sesión de forma segura, con revocación inmediata en base de datos.
 - Aplicar limitación de intentos de inicio de sesión y respuestas genéricas ante credenciales incorrectas.
 - Usar protección CSRF cuando la estrategia de cookies y el contexto de despliegue lo requieran.
 - No almacenar tokens sensibles en `localStorage`.
 - Los secretos de producción se configuran como variables de entorno del proveedor, nunca en el repositorio.
 
-La estrategia concreta de sesión (sesión persistida en base de datos o tokens de corta duración con renovación) debe documentarse antes de implementar el login. Preferir una solución sencilla, segura y compatible con el despliegue serverless previsto.
+La estrategia de sesión confirmada es **sesiones opacas persistidas en PostgreSQL + cookie `HttpOnly` (`Secure` en producción, `SameSite=Lax`)**, compatible con el despliegue serverless same-origin en Vercel y con revocación inmediata.
 
 ### 7.3 Roles
 
@@ -456,10 +472,10 @@ Requisitos:
 | Control de versiones | Git + GitHub | Repositorio, ramas y PRs |
 
 **Separación de responsabilidades:**
-- Angular consume exclusivamente la API FastAPI; no se conecta directamente a Neon.
+- Angular consume exclusivamente la API FastAPI bajo `/api/*`; no se conecta directamente a Neon.
 - FastAPI valida identidad, permisos y reglas de negocio, y accede a PostgreSQL.
-- En local, PostgreSQL corre en un contenedor Docker y FastAPI se ejecuta con Uvicorn.
-- En el entorno desplegado, Angular y FastAPI se publican en Vercel y FastAPI se conecta a Neon mediante variables de entorno.
+- En local, PostgreSQL corre en un contenedor Docker, FastAPI se ejecuta con Uvicorn y Angular usa `proxy.conf.json` para enrutar `/api/*` a FastAPI.
+- En el entorno desplegado, Angular y FastAPI se publican en Vercel bajo el mismo dominio (**same-origin**: SPA + `/api/*`) y FastAPI se conecta a Neon mediante variables de entorno.
 - Neon aloja la base de datos; no gestiona usuarios, contraseñas ni autorización de Balanz.
 
 La posibilidad de desplegar FastAPI en Vercel debe validarse con un endpoint mínimo durante la Fase 0. Vercel ejecuta FastAPI mediante su runtime Python/Functions; no se debe asumir que el contenedor local con Uvicorn se ejecutará idénticamente en producción. Si una limitación técnica o de plan impide el despliegue previsto, evaluar un host de contenedores alternativo sin cambiar el contrato de la API.
@@ -641,7 +657,7 @@ Desarrollar y validar Balanz primero en local. Solo cuando frontend, backend, mi
 **Desarrollo local:**
 1. Docker Compose levanta un contenedor PostgreSQL.
 2. FastAPI se ejecuta localmente con Uvicorn y se conecta al PostgreSQL del contenedor.
-3. Angular se ejecuta con el servidor de desarrollo y consume la API local.
+3. Angular se ejecuta con el servidor de desarrollo y usa `proxy.conf.json` para redirigir `/api/*` a FastAPI (paridad same-origin con producción).
 4. Alembic aplica las migraciones sobre la base local.
 5. Las pruebas automatizadas validan endpoints, reglas de negocio, permisos y cálculos.
 
@@ -649,10 +665,9 @@ Desarrollar y validar Balanz primero en local. Solo cuando frontend, backend, mi
 1. Crear el proyecto PostgreSQL en Neon.
 2. Configurar las variables de entorno de producción en Vercel.
 3. Aplicar las migraciones Alembic contra Neon.
-4. Desplegar Angular en Vercel.
-5. Desplegar FastAPI en Vercel usando el runtime Python/Functions.
-6. Configurar la URL pública de la API en el frontend y las políticas CORS/cookies para los dominios reales.
-7. Ejecutar pruebas de humo y validar autenticación, persistencia y permisos.
+4. Desplegar Angular y FastAPI en Vercel bajo topología same-origin (SPA + `/api/*` en el mismo dominio).
+5. Verificar cookies (`HttpOnly`, `Secure`, `SameSite=Lax`) y encabezados de seguridad en el dominio real.
+6. Ejecutar pruebas de humo y validar autenticación, persistencia y permisos.
 
 El despliegue de FastAPI en Vercel debe probarse en Fase 0 con una API mínima. En local se usa Uvicorn; en Vercel el runtime administra la ejecución de las funciones. Si se decide mantener un despliegue basado en imagen Docker y un servidor Uvicorn persistente, será necesario seleccionar un proveedor de contenedores para el backend; Vercel seguirá alojando el frontend.
 
@@ -718,12 +733,12 @@ Referencias oficiales y límites sujetos a cambios:
 **Criterio de salida:** la aplicación vacía funciona localmente con Angular + FastAPI + PostgreSQL Docker; además, se ha comprobado que el enfoque de despliegue elegido es viable antes de construir funcionalidades.
 
 ### Fase 1 — Fundamentos y seguridad
-- Diseñar y crear migraciones iniciales con Alembic.
-- Crear perfiles, roles y usuarios administrados.
-- Implementar hash de contraseñas y autenticación en FastAPI.
-- Implementar sesión segura, login y logout.
+- Diseñar y crear migraciones iniciales incrementales con Alembic (`profiles` y `sessions` en Fase 1; tablas financieras en Fase 2 tras cerrar decisiones pendientes de la sección 17).
+- Crear perfiles, roles y usuarios administrados (incluyendo comando CLI de bootstrap para el primer `admin`).
+- Implementar hash de contraseñas (Argon2id) y autenticación en FastAPI (`identifier` = email o username normalizado).
+- Implementar sesiones opacas en PostgreSQL (solo hash del token), cookie `HttpOnly`/`SameSite=Lax`, login y logout.
 - Crear dependencias para autenticación y autorización.
-- Definir CORS y protección CSRF según el mecanismo de sesión.
+- Definir políticas de seguridad y protección CSRF acordes al esquema same-origin con cookies.
 - Crear pruebas de acceso autorizado/no autorizado.
 - Implementar layout responsive y pantallas de login.
 - Configurar variables de entorno separadas para local, preview y producción.
@@ -781,14 +796,20 @@ Referencias oficiales y límites sujetos a cambios:
 - FastAPI impide accesos no autorizados mediante autenticación y autorización verificadas en servidor.
 - Las credenciales se almacenan únicamente como hashes seguros.
 
-## 17. Decisiones pendientes de confirmar
+## 17. Decisiones técnicas y de negocio
 
-1. **Identificador de login:** confirmar si el usuario iniciará sesión con email, username o ambos. La autenticación será responsabilidad de FastAPI.
-2. **Invitados:** definir si un invitado puede tener deuda activa visible solo para el creador hasta que se vincule, y cómo se gestionan pagos fuera de la plataforma.
-3. **Reparto grupal:** definir comportamiento ante redondeos de centavos para que la suma de cuotas coincida exactamente con el total.
-4. **Pagos pendientes simultáneos:** decidir si se reserva temporalmente el monto de abonos pendientes para evitar que la suma de propuestas supere el saldo.
-5. **Edición/cancelación:** definir quién puede editar un gasto publicado y qué ocurre con deudas o pagos asociados. Recomendación: no editar movimientos con pagos; cancelar y crear corrección trazable.
-6. **Grupos permanentes:** posponerlos; las salidas independientes deben funcionar sin grupo.
+### 17.1 Decisiones confirmadas (Fase 0 y Fase 1)
+1. **Topología en Vercel:** enfoque **same-origin** (Angular + `/api/*` bajo el mismo dominio en Vercel). En local se usa `proxy.conf.json` en Angular para redirigir `/api/*` a FastAPI y mantener paridad con producción. Debe validarse con un despliegue mínimo antes de cerrar la Fase 0.
+2. **Estrategia de sesiones:** sesiones opacas persistidas en PostgreSQL (`sessions`, almacenando únicamente el hash del token y nunca el token en texto plano) + cookie `HttpOnly` (`Secure` en producción, `SameSite=Lax`).
+3. **Identificador de login:** campo único `identifier` que acepta `email` o `username`, normalizado en minúsculas y sin espacios en el backend.
+4. **Migraciones incrementales:** en Fase 1 se crean únicamente `profiles` y `sessions`; las tablas financieras (`guests`, `expenses`, `expense_participants`, `debts`, `payments`) se agregan en Fase 2 una vez confirmadas las decisiones pendientes de negocio.
+5. **Grupos permanentes:** pospuestos; las salidas independientes funcionan sin grupo.
+
+### 17.2 Decisiones pendientes de confirmar (para Fase 2–4)
+1. **Invitados:** definir si un invitado puede tener deuda activa visible solo para el creador hasta que se vincule, y cómo se gestionan pagos fuera de la plataforma.
+2. **Reparto grupal:** definir comportamiento ante redondeos de centavos para que la suma de cuotas coincida exactamente con el total.
+3. **Pagos pendientes simultáneos:** decidir si se reserva temporalmente el monto de abonos pendientes para evitar que la suma de propuestas supere el saldo.
+4. **Edición/cancelación:** definir quién puede editar un gasto publicado y qué ocurre con deudas o pagos asociados. Recomendación: no editar movimientos con pagos; cancelar y crear corrección trazable.
 
 ## 18. Instrucciones para el agente de desarrollo
 

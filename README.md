@@ -1,0 +1,93 @@
+# Balanz
+
+> **Las cuentas claras, sin complicaciones.**
+
+Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias reales.
+
+## Documentación principal
+
+- Documento maestro del proyecto: [Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md](./Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md)
+- Registro de decisiones arquitectónicas: [docs/decisions/ADR-001-stack-and-auth-foundation.md](./docs/decisions/ADR-001-stack-and-auth-foundation.md)
+- Infraestructura local y despliegue: [infra/README.md](./infra/README.md)
+
+## Stack tecnológico (costo USD 0 en MVP)
+
+- **Frontend:** Angular 21 + Signals + Tailwind CSS (Vercel Hobby)
+- **Backend:** Python + FastAPI + SQLAlchemy 2.x + Alembic (Uvicorn en local, Vercel Python Functions en despliegue)
+- **Base de datos:** PostgreSQL local en Docker Compose (desarrollo) y Neon PostgreSQL Free (entornos remotos)
+- **Topología:** Same-origin en Vercel (Angular SPA + `/api/*` bajo el mismo dominio) y `proxy.conf.json` en Angular para paridad local
+
+## Estructura del repositorio
+
+```text
+balanz/
+├── api/               # Entrypoint Python para Vercel Functions (/api/*)
+├── frontend/          # SPA Angular 21 + Tailwind CSS + proxy.conf.json
+├── backend/           # API FastAPI + SQLAlchemy 2.x + Alembic + pytest
+├── infra/
+│   └── docker/        # Docker Compose para PostgreSQL 16 local
+├── docs/
+│   └── decisions/     # ADRs
+├── requirements.txt   # Dependencias de runtime para Vercel Python
+├── vercel.json        # Configuración same-origin (Angular + /api/*)
+├── .vercelignore
+├── .env.example
+├── .gitignore
+└── Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md
+```
+
+## Flujo de ramas Git
+
+- `main`: versión estable (solo vía Pull Request desde `develop`).
+- `develop`: rama de integración (solo vía Pull Request desde `feat/*`).
+- `feat/<nombre>`: ramas de trabajo incremental creadas desde `develop`.
+
+## Levantar PostgreSQL local
+
+```powershell
+Copy-Item .env.example .env
+docker compose --env-file .env -f infra/docker/docker-compose.yml up -d
+docker compose --env-file .env -f infra/docker/docker-compose.yml ps
+```
+
+Más detalles en [infra/README.md](./infra/README.md).
+
+## Ejecutar el backend local (FastAPI + Alembic)
+
+```powershell
+# Crear entorno virtual e instalar dependencias (primera vez)
+python -m venv backend/.venv
+backend\.venv\Scripts\python.exe -m pip install -e "backend[dev]"
+
+# Aplicar migraciones contra PostgreSQL local
+Set-Location backend
+.\.venv\Scripts\alembic.exe upgrade head
+
+# Levantar servidor local Uvicorn
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --host 127.0.0.1 --port 8000
+
+# Ejecutar pruebas y linter
+.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\ruff.exe check app migrations tests
+```
+
+## Ejecutar el frontend local (Angular 21 + Tailwind CSS)
+
+```powershell
+# Instalar dependencias (primera vez)
+Set-Location frontend
+npm install
+
+# Levantar servidor de desarrollo (redirige /api/* a http://127.0.0.1:8000 vía proxy.conf.json)
+npm start
+
+# Compilar bundle de producción
+npm run build
+
+# Ejecutar pruebas unitarias (Vitest)
+npm test -- --watch=false
+```
+
+## Estado actual
+
+- **Fase 0 — Preparación y entorno local:** configuración completa (`Tareas 0.1` a `0.5` listas); pendiente únicamente validar el despliegue Preview real en Vercel Hobby para cerrar la Fase 0.
