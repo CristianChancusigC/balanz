@@ -7,7 +7,7 @@ Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos en
 ## Documentación principal
 
 - Documento maestro del proyecto: [Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md](./Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md)
-- Contratos de API (Fase 1): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
+- Contratos de API (Fases 1 y 2): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
 - Arquitectura de seguridad: [docs/architecture/security.md](./docs/architecture/security.md)
 - Registro de decisiones arquitectónicas: [docs/decisions/ADR-001-stack-and-auth-foundation.md](./docs/decisions/ADR-001-stack-and-auth-foundation.md)
 - Infraestructura local, Vercel Hobby y Neon Free: [infra/README.md](./infra/README.md)
@@ -97,4 +97,4 @@ npm test -- --watch=false
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
 - **Fase 1 — Fundamentos y seguridad:** completada, conectada a Neon Free y mergeada en `develop`.
-- **Fase 2 — Gastos individuales:** en progreso (`Tareas 2.1` a `2.3` completadas: núcleo financiero en PostgreSQL, directorio/invitados y API de gastos individuales, deudas, dashboard e historial).
+- **Fase 2 — Gastos individuales:** implementación completada (`Tareas 2.1` a `2.5` listas en `feat/phase-2-individual-expenses`); lista para aplicar migración `0003` en Neon Free, validar en Vercel y abrir PR hacia `develop`.

@@ -1,0 +1,77 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { DashboardPageComponent } from './dashboard-page.component';
+
+describe('DashboardPageComponent', () => {
+  let httpMock: HttpTestingController;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [DashboardPageComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+
+    httpMock = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpMock.verify();
+  });
+
+  it('loads dashboard totals and renders recent debts', async () => {
+    const fixture = TestBed.createComponent(DashboardPageComponent);
+    fixture.detectChanges();
+
+    const req = httpMock.expectOne('/api/dashboard');
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      currency: 'USD',
+      owed_to_me_total: '15.00',
+      i_owe_total: '4.50',
+      net_balance: '10.50',
+      pending_confirmations_count: 1,
+      open_debts_count: 2,
+      recent_debts: [
+        {
+          id: 'debt-1',
+          expense_id: 'exp-1',
+          expense_title: 'Almuerzo',
+          expense_type: 'individual',
+          expense_date: '2026-12-08',
+          currency: 'USD',
+          direction: 'owed_to_me',
+          counterparty: {
+            participant_id: 'p-2',
+            kind: 'guest',
+            user_id: null,
+            guest_id: 'g-1',
+            display_name: 'Mateo',
+            current_display_name: 'Mateo',
+            is_guest_unlinked: true,
+          },
+          original_amount: '15.00',
+          confirmed_paid: '0.00',
+          pending_amount: '0.00',
+          remaining_amount: '15.00',
+          status: 'open',
+          can_cancel_expense: true,
+          created_at: '2026-12-08T12:00:00Z',
+          settled_at: null,
+        },
+      ],
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('USD 15.00');
+    expect(text).toContain('USD 4.50');
+    expect(text).toContain('Almuerzo');
+    expect(text).toContain('Mateo');
+    expect(text).toContain('Invitado');
+  });
+});
