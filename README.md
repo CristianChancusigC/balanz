@@ -90,4 +90,5 @@ npm test -- --watch=false
 
 ## Estado actual
 
-- **Fase 0 — Preparación y entorno local:** configuración completa (`Tareas 0.1` a `0.5` listas); pendiente únicamente validar el despliegue Preview real en Vercel Hobby para cerrar la Fase 0.
+- **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
+- **Fase 1 — Fundamentos y seguridad:** en progreso (`Tarea 1.1` completada: modelos y migración incremental de `profiles` y `sessions`).
