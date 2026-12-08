@@ -7,7 +7,7 @@ Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos en
 ## Documentación principal
 
 - Documento maestro del proyecto: [Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md](./Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md)
-- Contratos de API (Fases 1–3 / MVP): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
+- Contratos de API (Fases 1–4): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
 - Arquitectura de seguridad: [docs/architecture/security.md](./docs/architecture/security.md)
 - Registro de decisiones arquitectónicas: [docs/decisions/ADR-001-stack-and-auth-foundation.md](./docs/decisions/ADR-001-stack-and-auth-foundation.md)
 - Infraestructura local, Vercel Hobby y Neon Free: [infra/README.md](./infra/README.md)
@@ -98,4 +98,5 @@ npm test -- --watch=false
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
 - **Fase 1 — Fundamentos y seguridad:** completada, conectada a Neon Free y mergeada en `develop`.
 - **Fase 2 — Gastos individuales:** completada, validada en Vercel + Neon y mergeada en `develop`.
-- **Fase 3 — Pagos y doble confirmación (MVP):** implementación completada (`Tareas 3.1` a `3.3` listas en `feat/phase-3-payments`); lista para validar en Vercel Preview y abrir PR hacia `develop`.
+- **Fase 3 — Pagos y doble confirmación (MVP):** completada, validada en Vercel + Neon y mergeada en `develop` y `main`.
+- **Fase 4 — Salidas grupales (V1):** implementación completada (`Tareas 4.1` a `4.4` listas en `feat/phase-4-group-outings`); lista para validar en Vercel Preview y abrir PR hacia `develop` (no requiere nuevas migraciones en Neon).

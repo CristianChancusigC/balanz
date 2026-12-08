@@ -1,4 +1,4 @@
-# Contratos de API — Balanz (Fases 1, 2 y 3 — MVP)
+# Contratos de API — Balanz (Fases 1–4)
 
 Todos los endpoints se exponen bajo `/api/*` en la misma origin que la SPA Angular (`proxy.conf.json` en local, `vercel.json` en Vercel).
 
@@ -290,3 +290,52 @@ Rechaza un abono `pending` (solo el acreedor registrado). No modifica el saldo p
 - **Body:** `{"rejection_note": "Motivo opcional"}`.
 - **200 OK:** `{"payment": PaymentSummaryResponse, "debt": DebtDetailResponse}`.
 - **403 Forbidden / 404 Not Found / 409 Conflict:** mismas garantías de permisos y doble procesamiento.
+
+---
+
+## Salidas grupales (Fase 4 — V1)
+
+> Las salidas grupales funcionan sin grupos permanentes obligatorios, admiten múltiples pagadores, participantes registrados e invitados, tres modos de reparto (`equal`, `custom`, `percentage`) y redondeo determinista a centavos (**Opción A**: `ROUND_DOWN` a centavos enteros + reparto de `+0.01` a los primeros participantes del listado). La liquidación minimiza transferencias emparejando deudores y acreedores con aritmética exacta (`Decimal`).
+
+### `POST /api/expenses/group/preview`
+Calcula la distribución de cuotas, balances individuales (`paid_amount - share_amount`) y transferencias sugeridas **sin persistir datos**.
+
+- **Body:**
+  ```json
+  {
+    "title": "Cena grupal",
+    "description": "Pizzería",
+    "currency": "USD",
+    "expense_date": "2026-12-08",
+    "split_mode": "equal",
+    "participants": [
+      {"kind": "user", "id": "uuid-1", "paid_amount": "40.00"},
+      {"kind": "user", "id": "uuid-2", "paid_amount": "20.00"},
+      {"kind": "guest", "id": "uuid-3", "paid_amount": "0.00"}
+    ]
+  }
+  ```
+  - En `split_mode = "custom"`, cada participante incluye `"share_amount"` y su suma debe coincidir exactamente con el total aportado.
+  - En `split_mode = "percentage"`, cada participante incluye `"share_percentage"` y la suma debe ser exactamente `100.00`.
+- **200 OK:** devuelve `total_amount`, `participants[]` (`paid_amount`, `share_amount`, `balance`) y `transfers[]` (`debtor_*`, `creditor_*`, `amount`).
+- **400 Bad Request / 422 Unprocessable Entity:** menos de 2 participantes, participantes duplicados, creador ausente en la salida, total `<= 0` o suma de cuotas/porcentajes inconsistente.
+
+### `POST /api/expenses/group`
+Confirma y persiste atómicamente una salida grupal (`expenses` con `expense_type = "group"`), sus `expense_participants` (con `display_name_snapshot`, `paid_amount`, `share_amount`) y todas las `debts` (`status = "open"`) resultantes del motor de liquidación. Requiere CSRF same-origin.
+
+- **Body:** mismo esquema que `POST /api/expenses/group/preview`.
+- **201 Created:** `GroupOutingDetailResponse` (incluye `participants[]`, `debts[]` y `can_cancel_expense`).
+- Las deudas generadas se integran directamente con `/api/dashboard`, `/api/debts/{id}`, `/api/history` y el flujo de abonos y doble confirmación de Fase 3.
+- La cancelación lógica se realiza mediante `POST /api/expenses/{expense_id}/cancel` (solo creador o `admin`, únicamente si ninguna deuda asociada tiene abonos `pending` o `confirmed`).
+
+### `GET /api/expenses/group`
+Lista el historial de salidas grupales en las que participa el usuario autenticado (incluyendo participaciones heredadas tras vincular un invitado), ordenadas por fecha descendente.
+
+- **Query params opcionales:** `status` (`posted | cancelled`).
+- **200 OK:** `{"items": [GroupOutingSummary...], "total": 1}`.
+
+### `GET /api/expenses/group/{expense_id}`
+Devuelve el detalle completo de una salida grupal (`participants`, aportes, cuotas, balances y deudas generadas con indicador `is_involving_me`).
+
+- **200 OK:** `GroupOutingDetailResponse`.
+- **404 Not Found:** salida inexistente, gasto no grupal o tercero no participante (aislamiento estricto de privacidad).
