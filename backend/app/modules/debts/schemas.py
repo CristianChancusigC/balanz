@@ -65,6 +65,16 @@ class DebtListResponse(BaseModel):
     total: int
 
 
+class PersonBalanceSummary(BaseModel):
+    person_key: str
+    display_name: str
+    is_guest_unlinked: bool
+    owed_to_me: Decimal
+    i_owe: Decimal
+    net_balance: Decimal
+    open_debts_count: int
+
+
 class DashboardResponse(BaseModel):
     currency: str
     owed_to_me_total: Decimal
@@ -73,6 +83,43 @@ class DashboardResponse(BaseModel):
     pending_confirmations_count: int
     open_debts_count: int
     recent_debts: list[DebtItemResponse]
+    people_balances: list[PersonBalanceSummary] = []
+
+
+class MonthlySpendingItem(BaseModel):
+    month: str
+    personal_share: Decimal
+    paid_amount: Decimal
+    expenses_count: int
+
+
+class TopCounterpartyItem(BaseModel):
+    person_key: str
+    display_name: str
+    is_guest_unlinked: bool
+    interactions_count: int
+    open_owed_to_me: Decimal
+    open_i_owe: Decimal
+
+
+class PersonalStatsResponse(BaseModel):
+    currency: str
+    date_from: date | None
+    date_to: date | None
+    owed_to_me_total: Decimal
+    i_owe_total: Decimal
+    net_balance: Decimal
+    confirmed_payments_received: Decimal
+    confirmed_payments_sent: Decimal
+    confirmed_payments_total: Decimal
+    pending_payments_count: int
+    total_paid_amount: Decimal
+    total_personal_share: Decimal
+    group_outings_count: int
+    individual_expenses_count: int
+    monthly_spending: list[MonthlySpendingItem]
+    top_counterparties: list[TopCounterpartyItem]
+    people_balances: list[PersonBalanceSummary]
 
 
 class HistoryItemResponse(BaseModel):

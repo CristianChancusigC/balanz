@@ -12,10 +12,12 @@ from app.modules.debts.schemas import (
     DebtDetailResponse,
     DebtListResponse,
     HistoryListResponse,
+    PersonalStatsResponse,
 )
 from app.modules.debts.service import (
     get_user_dashboard,
     get_user_debt_detail,
+    get_user_stats,
     list_user_debts,
     list_user_history,
 )
@@ -24,6 +26,7 @@ from app.modules.users.models import Profile
 debts_router = APIRouter(prefix="/api/debts", tags=["debts"])
 dashboard_router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 history_router = APIRouter(prefix="/api/history", tags=["history"])
+stats_router = APIRouter(prefix="/api/stats", tags=["stats"])
 
 
 @debts_router.get("", response_model=DebtListResponse)
@@ -72,6 +75,7 @@ def get_my_history(
     current_user: Annotated[Profile, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
     category: Annotated[Literal["all", "individual", "group"], Query()] = "all",
+    direction: Annotated[Literal["owed_to_me", "i_owe"] | None, Query()] = None,
     item_status: Annotated[
         Literal["open", "settled", "cancelled", "pending", "confirmed", "rejected"] | None,
         Query(alias="status"),
@@ -84,9 +88,25 @@ def get_my_history(
         db,
         current_user=current_user,
         category=category,
+        direction=direction,
         status_filter=item_status,
         person=person,
         date_from=date_from,
         date_to=date_to,
     )
     return HistoryListResponse(items=items, total=len(items))
+
+
+@stats_router.get("", response_model=PersonalStatsResponse)
+def get_my_stats(
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+    date_from: Annotated[date | None, Query()] = None,
+    date_to: Annotated[date | None, Query()] = None,
+) -> PersonalStatsResponse:
+    return get_user_stats(
+        db,
+        current_user=current_user,
+        date_from=date_from,
+        date_to=date_to,
+    )
