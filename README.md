@@ -96,4 +96,5 @@ npm test -- --watch=false
 ## Estado actual
 
 - **Fase 0 — Preparación y entorno local:** completada y validada en local y en Vercel Hobby (mergeada en `develop`).
-- **Fase 1 — Fundamentos y seguridad:** implementación completada (`Tareas 1.1` a `1.6` listas en `feat/phase-1-auth-foundation`); lista para conectar Neon Free, validar en Vercel y abrir PR hacia `develop`.
+- **Fase 1 — Fundamentos y seguridad:** completada, conectada a Neon Free y mergeada en `develop`.
+- **Fase 2 — Gastos individuales:** en progreso (`Tarea 2.1` completada: modelos SQLAlchemy y migración `0003_financial_core_tables` para `guests`, `expenses`, `expense_participants`, `debts` y `payments`).
