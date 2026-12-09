@@ -85,7 +85,8 @@ import { BalanzTheme, ThemeService } from '../../core/services/theme.service';
           <div>
             <h3 class="text-sm font-semibold text-stone-900">Privacidad de saldos</h3>
             <p class="mt-0.5 text-xs text-stone-600">
-              Oculta tus montos como <span class="font-mono font-semibold">USD ****.**</span> en el inicio, movimientos y estadísticas.
+              Oculta solo los totales de cuánto debes y cuánto te deben como
+              <span class="font-mono font-semibold">USD ****.**</span>, manteniendo visibles tus movimientos.
             </p>
           </div>
 

@@ -257,6 +257,41 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             </a>
           }
         </div>
+
+        <!-- Paginación -->
+        @if (totalItems() > 0) {
+          <nav
+            class="flex flex-col items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs text-stone-600 sm:flex-row"
+            aria-label="Paginación de movimientos"
+          >
+            <p>
+              Mostrando <strong class="text-stone-900">{{ rangeStart() }}–{{ rangeEnd() }}</strong> de
+              <strong class="text-stone-900">{{ totalItems() }}</strong> movimientos
+            </p>
+
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                (click)="goToPage(page() - 1)"
+                [disabled]="!hasPrev()"
+                class="min-h-9 rounded-lg border border-stone-300 bg-white px-3 font-semibold text-stone-700 transition hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
+              >
+                Anterior
+              </button>
+              <span class="px-2 font-medium text-stone-800">
+                Página {{ page() }} de {{ totalPages() }}
+              </span>
+              <button
+                type="button"
+                (click)="goToPage(page() + 1)"
+                [disabled]="!hasNext()"
+                class="min-h-9 rounded-lg border border-stone-300 bg-white px-3 font-semibold text-stone-700 transition hover:bg-stone-50 disabled:opacity-40 cursor-pointer"
+              >
+                Siguiente
+              </button>
+            </div>
+          </nav>
+        }
       }
     </div>
   `,
@@ -288,6 +323,21 @@ export class HistoryPageComponent implements OnInit {
   protected readonly personFilter = signal('');
   protected readonly dateFrom = signal('');
   protected readonly dateTo = signal('');
+
+  protected readonly page = signal(1);
+  protected readonly pageSize = 20;
+  protected readonly totalItems = signal(0);
+  protected readonly totalPages = signal(1);
+  protected readonly hasNext = signal(false);
+  protected readonly hasPrev = signal(false);
+
+  protected readonly rangeStart = computed(() =>
+    this.totalItems() === 0 ? 0 : (this.page() - 1) * this.pageSize + 1,
+  );
+
+  protected readonly rangeEnd = computed(() =>
+    Math.min(this.page() * this.pageSize, this.totalItems()),
+  );
 
   protected readonly filteredDebtTotals = computed(() => {
     let owedToMe = 0;
@@ -368,32 +418,46 @@ export class HistoryPageComponent implements OnInit {
 
   protected setCategory(value: 'all' | 'individual' | 'group'): void {
     this.category.set(value);
+    this.page.set(1);
     this.loadHistory();
   }
 
   protected setDirection(value: DebtDirection | null): void {
     this.directionFilter.set(value);
+    this.page.set(1);
     this.loadHistory();
   }
 
   protected onStatusChange(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
     this.statusFilter.set((value as HistoryStatus) || null);
+    this.page.set(1);
     this.loadHistory();
   }
 
   protected onPersonInput(event: Event): void {
     this.personFilter.set((event.target as HTMLInputElement).value);
+    this.page.set(1);
     this.loadHistory();
   }
 
   protected onDateFromChange(event: Event): void {
     this.dateFrom.set((event.target as HTMLInputElement).value);
+    this.page.set(1);
     this.loadHistory();
   }
 
   protected onDateToChange(event: Event): void {
     this.dateTo.set((event.target as HTMLInputElement).value);
+    this.page.set(1);
+    this.loadHistory();
+  }
+
+  protected goToPage(nextPage: number): void {
+    if (nextPage < 1 || nextPage > this.totalPages()) {
+      return;
+    }
+    this.page.set(nextPage);
     this.loadHistory();
   }
 
@@ -404,6 +468,7 @@ export class HistoryPageComponent implements OnInit {
     this.personFilter.set('');
     this.dateFrom.set('');
     this.dateTo.set('');
+    this.page.set(1);
     this.loadHistory();
   }
 
@@ -419,10 +484,16 @@ export class HistoryPageComponent implements OnInit {
         person: this.personFilter(),
         date_from: this.dateFrom() || undefined,
         date_to: this.dateTo() || undefined,
+        page: this.page(),
+        page_size: this.pageSize,
       })
       .subscribe({
         next: (res) => {
           this.items.set(res.items);
+          this.totalItems.set(res.total);
+          this.totalPages.set(res.total_pages ?? 1);
+          this.hasNext.set(res.has_next ?? false);
+          this.hasPrev.set(res.has_prev ?? false);
           this.loading.set(false);
         },
         error: () => {

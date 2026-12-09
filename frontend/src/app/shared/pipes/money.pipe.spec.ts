@@ -26,12 +26,12 @@ describe('MoneyPipe', () => {
     expect(pipe.transform('abc')).toBe('USD 0.00');
   });
 
-  it('masks amounts as ****.** when privacy mode is active unless maskable is false', () => {
+  it('masks amounts as ****.** only when privacy mode is active and maskable is true', () => {
     privacy.setHidden(true);
-    expect(pipe.transform('1234.55', 'USD')).toBe('USD ****.**');
-    expect(pipe.transform('1234.55', 'USD', false)).toBe('USD 1234.55');
+    expect(pipe.transform('1234.55', 'USD')).toBe('USD 1234.55');
+    expect(pipe.transform('1234.55', 'USD', true)).toBe('USD ****.**');
 
     privacy.setHidden(false);
-    expect(pipe.transform('1234.55', 'USD')).toBe('USD 1234.55');
+    expect(pipe.transform('1234.55', 'USD', true)).toBe('USD 1234.55');
   });
 });

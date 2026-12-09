@@ -112,7 +112,7 @@ describe('DashboardPageComponent', () => {
     comp.peopleFilter.set('owed_to_me');
     expect(comp.filteredPeopleBalances().map((p) => p.display_name)).toEqual(['Mateo']);
 
-    // Toggle balance privacy mode like a banking app
+    // Toggle balance privacy mode: masks only Te deben / Debes totals, keeping movements visible
     const eyeBtn = (fixture.nativeElement as HTMLElement).querySelector(
       'button[aria-label="Ocultar montos"]',
     ) as HTMLButtonElement | null;
@@ -120,10 +120,18 @@ describe('DashboardPageComponent', () => {
     eyeBtn?.click();
     fixture.detectChanges();
 
-    const hiddenText = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(hiddenText).toContain('USD ****.**');
-    expect(hiddenText).not.toContain('USD 15.00');
-    expect(hiddenText).not.toContain('USD 4.50');
+    const summaryCardsText =
+      (fixture.nativeElement as HTMLElement).querySelector('section[aria-label="Resumen de saldos"]')
+        ?.textContent ?? '';
+    expect(summaryCardsText).toContain('USD ****.**');
+    expect(summaryCardsText).not.toContain('USD 15.00');
+    expect(summaryCardsText).not.toContain('USD 4.50');
+
+    const recentSectionText =
+      (fixture.nativeElement as HTMLElement).querySelector(
+        'section[aria-label="Movimientos recientes"]',
+      )?.textContent ?? '';
+    expect(recentSectionText).toContain('USD 15.00');
 
     // Restore visibility for clean test isolation
     const showBtn = (fixture.nativeElement as HTMLElement).querySelector(
@@ -131,6 +139,9 @@ describe('DashboardPageComponent', () => {
     ) as HTMLButtonElement | null;
     showBtn?.click();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent ?? '').toContain('USD 15.00');
+    const visibleSummaryText =
+      (fixture.nativeElement as HTMLElement).querySelector('section[aria-label="Resumen de saldos"]')
+        ?.textContent ?? '';
+    expect(visibleSummaryText).toContain('USD 15.00');
   });
 });

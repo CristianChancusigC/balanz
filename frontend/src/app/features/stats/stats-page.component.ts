@@ -161,7 +161,7 @@ type StatsPreset = 'all' | 'this_month' | 'last_30' | 'last_180' | 'custom';
           >
             <p class="text-xs font-medium text-stone-500">Te deben actualmente</p>
             <p class="mt-1 text-xl font-bold tabular-nums text-emerald-800">
-              {{ data.owed_to_me_total | money: data.currency }}
+              {{ data.owed_to_me_total | money: data.currency: true }}
             </p>
           </a>
           <a
@@ -171,7 +171,7 @@ type StatsPreset = 'all' | 'this_month' | 'last_30' | 'last_180' | 'custom';
           >
             <p class="text-xs font-medium text-stone-500">Debes actualmente</p>
             <p class="mt-1 text-xl font-bold tabular-nums text-rose-700">
-              {{ data.i_owe_total | money: data.currency }}
+              {{ data.i_owe_total | money: data.currency: true }}
             </p>
           </a>
           <article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
@@ -181,7 +181,7 @@ type StatsPreset = 'all' | 'this_month' | 'last_30' | 'last_180' | 'custom';
               [class.text-emerald-800]="asNumber(data.net_balance) >= 0"
               [class.text-rose-700]="asNumber(data.net_balance) < 0"
             >
-              {{ !privacyService.hideBalances() && asNumber(data.net_balance) > 0 ? '+' : '' }}{{ data.net_balance | money: data.currency }}
+              {{ !privacyService.hideBalances() && asNumber(data.net_balance) > 0 ? '+' : '' }}{{ data.net_balance | money: data.currency: true }}
             </p>
           </article>
         </section>

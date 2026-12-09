@@ -406,7 +406,7 @@ interface GroupParticipantRow {
 
             <!-- Selector de reparto -->
             <div>
-              <span class="block text-sm font-medium text-stone-700">Forma de reparto</span>
+              <span class="block text-sm font-medium text-stone-700">¿Cómo se divide la cuenta?</span>
               <div class="mt-2 grid grid-cols-3 gap-1.5 rounded-xl bg-stone-100 p-1">
                 <button
                   type="button"
@@ -414,9 +414,9 @@ interface GroupParticipantRow {
                   [class.bg-white]="splitMode() === 'equal'"
                   [class.text-emerald-900]="splitMode() === 'equal'"
                   [class.shadow-xs]="splitMode() === 'equal'"
-                  class="min-h-10 rounded-lg text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
+                  class="min-h-10 rounded-lg px-2 text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
                 >
-                  Equitativo
+                  Partes iguales
                 </button>
                 <button
                   type="button"
@@ -424,9 +424,9 @@ interface GroupParticipantRow {
                   [class.bg-white]="splitMode() === 'custom'"
                   [class.text-emerald-900]="splitMode() === 'custom'"
                   [class.shadow-xs]="splitMode() === 'custom'"
-                  class="min-h-10 rounded-lg text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
+                  class="min-h-10 rounded-lg px-2 text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
                 >
-                  Personalizado
+                  Monto por persona
                 </button>
                 <button
                   type="button"
@@ -434,11 +434,20 @@ interface GroupParticipantRow {
                   [class.bg-white]="splitMode() === 'percentage'"
                   [class.text-emerald-900]="splitMode() === 'percentage'"
                   [class.shadow-xs]="splitMode() === 'percentage'"
-                  class="min-h-10 rounded-lg text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
+                  class="min-h-10 rounded-lg px-2 text-xs font-semibold text-stone-600 transition sm:text-sm cursor-pointer"
                 >
-                  Porcentual
+                  Por porcentaje
                 </button>
               </div>
+              <p class="mt-1.5 text-xs text-stone-500">
+                @if (splitMode() === 'equal') {
+                  El total se divide equitativamente entre todos los participantes.
+                } @else if (splitMode() === 'custom') {
+                  Indica cuánto consumió o con cuánto colabora cada persona (ej. alguien pone USD 10 y el resto se reparte entre los demás).
+                } @else {
+                  Define qué porcentaje del total le corresponde a cada persona (debe sumar 100%).
+                }
+              </p>
             </div>
           </section>
 
@@ -639,9 +648,20 @@ interface GroupParticipantRow {
 
                       @if (splitMode() === 'custom') {
                         <div>
-                          <label [attr.for]="'share_' + idx" class="block text-xs font-medium text-stone-600">
-                            Cuota asignada (USD)
-                          </label>
+                          <div class="flex items-center justify-between gap-2">
+                            <label [attr.for]="'share_' + idx" class="block text-xs font-medium text-stone-600">
+                              Le corresponde pagar (USD)
+                            </label>
+                            @if (groupShareDelta() > 0) {
+                              <button
+                                type="button"
+                                (click)="assignRemainingShareToParticipant(idx)"
+                                class="text-[11px] font-semibold text-emerald-800 hover:underline cursor-pointer"
+                              >
+                                + Completar ({{ groupShareDelta() | money: 'USD': false }})
+                              </button>
+                            }
+                          </div>
                           <input
                             [id]="'share_' + idx"
                             type="text"
@@ -649,14 +669,14 @@ interface GroupParticipantRow {
                             appDecimalInput
                             [value]="p.share_amount"
                             (input)="updateParticipantField(idx, 'share_amount', $any($event.target).value)"
-                            placeholder="0.00"
+                            placeholder="Consumo o aporte acordado"
                             class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
                           />
                         </div>
                       } @else if (splitMode() === 'percentage') {
                         <div>
                           <label [attr.for]="'pct_' + idx" class="block text-xs font-medium text-stone-600">
-                            Porcentaje (%)
+                            Porcentaje que le corresponde (%)
                           </label>
                           <input
                             [id]="'pct_' + idx"
@@ -677,14 +697,43 @@ interface GroupParticipantRow {
             </div>
 
             @if (splitMode() === 'custom') {
-              <p class="text-xs text-stone-600">
-                Suma de cuotas: <strong>{{ groupTotalCustomShares() | money: 'USD': false }}</strong> /
-                Total pagado: <strong>{{ groupTotalPaid() | money: 'USD': false }}</strong>
-              </p>
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700">
+                <p>
+                  Repartido: <strong>{{ groupTotalCustomShares() | money: 'USD': false }}</strong> de
+                  <strong>{{ groupEffectiveTotal() | money: 'USD': false }}</strong>
+                  @if (groupShareDelta() > 0) {
+                    · <strong class="text-amber-800">Faltan {{ groupShareDelta() | money: 'USD': false }}</strong>
+                  } @else if (groupShareDelta() < 0) {
+                    · <strong class="text-red-800">Excede por {{ (-groupShareDelta()) | money: 'USD': false }}</strong>
+                  } @else if (groupEffectiveTotal() > 0) {
+                    · <strong class="text-emerald-800">✓ Completo</strong>
+                  }
+                </p>
+                @if (groupShareDelta() > 0) {
+                  <button
+                    type="button"
+                    (click)="distributeRemainingSharesEqually()"
+                    class="min-h-8 rounded-lg border border-emerald-700 bg-white px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
+                  >
+                    Repartir restante en partes iguales
+                  </button>
+                }
+              </div>
             } @else if (splitMode() === 'percentage') {
-              <p class="text-xs text-stone-600">
-                Suma de porcentajes: <strong>{{ groupTotalPercentage().toFixed(2) }}%</strong> / 100.00%
-              </p>
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-700">
+                <p>
+                  Suma de porcentajes: <strong>{{ groupTotalPercentage().toFixed(2) }}%</strong> / 100.00%
+                </p>
+                @if (groupPercentageDelta() > 0) {
+                  <button
+                    type="button"
+                    (click)="distributeRemainingPercentagesEqually()"
+                    class="min-h-8 rounded-lg border border-emerald-700 bg-white px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer"
+                  >
+                    Repartir {{ groupPercentageDelta().toFixed(2) }}% restante
+                  </button>
+                }
+              </div>
             }
 
             <div class="flex justify-end pt-1">
@@ -885,15 +934,36 @@ export class NewExpensePageComponent implements OnInit {
     return Math.round((bill - this.groupTotalPaid()) * 100) / 100;
   });
 
-  protected readonly groupTotalCustomShares = computed(() =>
-    this.groupParticipants().reduce((acc, p) => acc + (Number.parseFloat(p.share_amount) || 0), 0),
+  protected readonly groupTotalCustomShares = computed(() => {
+    const sum = this.groupParticipants().reduce(
+      (acc, p) => acc + (Number.parseFloat(p.share_amount) || 0),
+      0,
+    );
+    return Math.round(sum * 100) / 100;
+  });
+
+  protected readonly groupEffectiveTotal = computed(() =>
+    this.groupPaymentMode() === 'single' ? this.groupBillNumber() : this.groupTotalPaid(),
   );
 
-  protected readonly groupTotalPercentage = computed(() =>
-    this.groupParticipants().reduce(
+  protected readonly groupShareDelta = computed(() => {
+    const total = this.groupEffectiveTotal();
+    if (total <= 0) {
+      return 0;
+    }
+    return Math.round((total - this.groupTotalCustomShares()) * 100) / 100;
+  });
+
+  protected readonly groupTotalPercentage = computed(() => {
+    const sum = this.groupParticipants().reduce(
       (acc, p) => acc + (Number.parseFloat(p.share_percentage) || 0),
       0,
-    ),
+    );
+    return Math.round(sum * 100) / 100;
+  });
+
+  protected readonly groupPercentageDelta = computed(
+    () => Math.round((100 - this.groupTotalPercentage()) * 100) / 100,
   );
 
   ngOnInit(): void {
@@ -1036,6 +1106,87 @@ export class NewExpensePageComponent implements OnInit {
         }
         const current = Number.parseFloat(row.paid_amount) || 0;
         return { ...row, paid_amount: (current + delta).toFixed(2) };
+      }),
+    );
+    this.groupPreview.set(null);
+  }
+
+  protected assignRemainingShareToParticipant(index: number): void {
+    const delta = this.groupShareDelta();
+    if (delta <= 0) {
+      return;
+    }
+    this.groupParticipants.update((rows) =>
+      rows.map((row, i) => {
+        if (i !== index) {
+          return row;
+        }
+        const current = Number.parseFloat(row.share_amount) || 0;
+        return { ...row, share_amount: (current + delta).toFixed(2) };
+      }),
+    );
+    this.groupPreview.set(null);
+  }
+
+  protected distributeRemainingSharesEqually(): void {
+    const deltaCents = Math.round(this.groupShareDelta() * 100);
+    const rows = this.groupParticipants();
+    if (deltaCents <= 0 || rows.length === 0) {
+      return;
+    }
+    const emptyIndices = rows
+      .map((r, idx) => ({ idx, val: Number.parseFloat(r.share_amount) || 0 }))
+      .filter((item) => item.val <= 0)
+      .map((item) => item.idx);
+    const targets = emptyIndices.length > 0 ? emptyIndices : rows.map((_, idx) => idx);
+    const base = Math.floor(deltaCents / targets.length);
+    const rem = deltaCents % targets.length;
+
+    const addMap = new Map<number, number>();
+    targets.forEach((rowIdx, pos) => {
+      addMap.set(rowIdx, base + (pos < rem ? 1 : 0));
+    });
+
+    this.groupParticipants.set(
+      rows.map((row, idx) => {
+        const addCents = addMap.get(idx);
+        if (!addCents) {
+          return row;
+        }
+        const currentCents = Math.round((Number.parseFloat(row.share_amount) || 0) * 100);
+        return { ...row, share_amount: ((currentCents + addCents) / 100).toFixed(2) };
+      }),
+    );
+    this.groupPreview.set(null);
+  }
+
+  protected distributeRemainingPercentagesEqually(): void {
+    const deltaBps = Math.round(this.groupPercentageDelta() * 100);
+    const rows = this.groupParticipants();
+    if (deltaBps <= 0 || rows.length === 0) {
+      return;
+    }
+    const emptyIndices = rows
+      .map((r, idx) => ({ idx, val: Number.parseFloat(r.share_percentage) || 0 }))
+      .filter((item) => item.val <= 0)
+      .map((item) => item.idx);
+    const targets = emptyIndices.length > 0 ? emptyIndices : rows.map((_, idx) => idx);
+    const base = Math.floor(deltaBps / targets.length);
+    const rem = deltaBps % targets.length;
+
+    const addMap = new Map<number, number>();
+    targets.forEach((rowIdx, pos) => {
+      addMap.set(rowIdx, base + (pos < rem ? 1 : 0));
+    });
+
+    this.groupParticipants.set(
+      rows.map((row, idx) => {
+        const addBps = addMap.get(idx);
+        if (!addBps) {
+          return row;
+        }
+        const currentBps = Math.round((Number.parseFloat(row.share_percentage) || 0) * 100);
+        return { ...row, share_percentage: ((currentBps + addBps) / 100).toFixed(2) };
       }),
     );
     this.groupPreview.set(null);
