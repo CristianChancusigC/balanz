@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 1.9  
+**Versión:** 2.0  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Fases 0–4 integradas en `develop`; V1 — Fase 5 completada en `feat/phase-5-stats-and-polish`  
+**Estado:** Fases 0–4 integradas en `develop`; Fase 5 + Cuadre bilateral de cuentas completados en `feat/phase-5-stats-and-polish`  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -763,8 +763,9 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Dashboard ampliado (`people_balances` en `/api/dashboard`) y filtro **Quién me debe / A quién debo** (`direction=owed_to_me | i_owe` en `/api/history`), permitiendo ver rápidamente por persona cuánto te deben y cuánto debes.
 - [x] Sistema centralizado de variables CSS de paleta de colores (`--balanz-*` en `frontend/src/styles.css`), selector de **Modo claro / Modo oscuro** y modo de **Privacidad de saldos** (icono de ojo estilo bancario que enmascara montos como `USD ****.**`) desde Inicio, Estadísticas y Perfil y configuraciones (`/profile`).
 - [x] Mejora UX en salidas grupales (`/expenses/new`): ingreso del **valor total de la factura** con modalidad **Pagó una persona** (asignación automática del total) o **Pagaron por partes** (con indicador en vivo de faltante y botón rápido **Asignar restante**).
-- [x] Pulido responsive, accesibilidad (`aria-pressed`, `role="group"`, foco visible global), revisión de seguridad (`docs/architecture/security.md`) y pruebas automatizadas (`55` backend `pytest` + `19` frontend Vitest).
-- [ ] Validación en Vercel Preview y promoción por PR a `develop`.
+- [x] **Cuadre bilateral de cuentas (`/offsets` y `/api/offsets/*`):** migración Alembic `0004_account_offsets` (`account_offsets` + `payments.offset_id` + `payment_method = 'offset'`), selección automática FIFO con checkboxes opcionales, vista previa Antes → Después, abonos espejo con trazabilidad cruzada para ambas partes y doble confirmación transaccional (`confirm`, `reject`, `cancel`).
+- [x] Pulido responsive, accesibilidad (`aria-pressed`, `role="group"`, foco visible global), revisión de seguridad (`docs/architecture/security.md`) y pruebas automatizadas (`57` backend `pytest` + `20` frontend Vitest).
+- [ ] Aplicar migración `0004_account_offsets` en Neon Free, validar en Vercel Preview y promover por PR a `develop`.
 
 ### Fase 6 — V1.1
 - Calculadora privada.
@@ -803,6 +804,7 @@ Referencias oficiales y límites sujetos a cambios:
 7. **Edición y cancelación de gastos publicados (Fase 2):** los gastos publicados no se editan ni borran físicamente; solo su creador (o un `admin`) puede cancelarlos lógicamente (`status = 'cancelled'`, cancelando su deuda asociada) siempre que no tengan abonos confirmados ni pendientes.
 8. **Pagos pendientes simultáneos (Fase 3 — Opción A):** los abonos `pending` no reducen el saldo pendiente mostrado hasta ser confirmados por el acreedor, pero reservan cupo al proponer nuevos abonos (`monto <= saldo_pendiente - SUM(pending)`). Al rechazar un abono el cupo se libera automáticamente. Las operaciones de propuesta y confirmación bloquean la deuda con `SELECT ... FOR UPDATE` dentro de una transacción para prevenir sobrepagos concurrentes.
 9. **Reparto grupal y redondeo de centavos (Fase 4 — Opción A):** el reparto equitativo y porcentual calcula cuotas en centavos enteros (`ROUND_DOWN`) y distribuye los centavos sobrantes (`+0.01` cada uno) de forma determinista a los primeros participantes del listado, asegurando que la suma de cuotas coincida exactamente con el total del gasto y mostrándolo en la vista previa antes de confirmar.
+10. **Cuadre bilateral de cuentas (Fase 5 — Opciones A y A):** las cuentas cruzadas entre dos personas se compensan mediante acción explícita de cuadre (no automático al crear gastos) usando abonos espejo (`payment_method = 'offset'`, vinculados a `account_offsets.id`) con selección FIFO por defecto + checkboxes opcionales para incluir/excluir deudas concretas. Entre usuarios registrados requiere **doble confirmación** de la contraparte (reservando cupo sin alterar saldos mientras esté `pending`); con invitados sin cuenta se aplica de inmediato con trazabilidad del usuario registrado.
 
 ### 17.2 Decisiones pendientes de confirmar
 *(Todas las decisiones de negocio previstas para MVP y V1 Fase 4 han sido confirmadas.)*

@@ -387,3 +387,35 @@ Devuelve las estadísticas personales del usuario autenticado con aislamiento es
   ```
 - **Regla clave:** distingue entre `total_paid_amount` (lo desembolsado por el usuario) y `total_personal_share` (su cuota personal real).
 - **401 Unauthorized:** sin sesión válida.
+
+---
+
+## Cuadre bilateral de cuentas / Compensación (`/api/offsets`)
+
+> Permite compensar deudas cruzadas entre dos personas sin transferencias dobles, aplicando orden FIFO con selección opcional de deudas y doble confirmación obligatoria entre usuarios registrados (`account_offsets` + abonos espejo en `payments` con `payment_method = "offset"` y `offset_id`).
+
+### `GET /api/offsets/candidates`
+Lista contrapartes con las que el usuario autenticado tiene deudas abiertas con cupo disponible en ambos sentidos (`owed_to_me > 0` y `i_owe > 0`), ordenando las deudas de cada lado por antigüedad (FIFO).
+
+### `POST /api/offsets/preview`
+Calcula la asignación FIFO exacta y el estado Antes → Después de cada deuda **sin persistir datos**.
+
+- **Body:** `{"counterparty_kind": "user", "counterparty_id": "uuid", "owed_to_me_debt_ids": [...], "i_owe_debt_ids": [...]}` (las listas de IDs son opcionales; si se omiten, usa todas las deudas abiertas disponibles).
+- **200 OK:** `OffsetPreviewResponse` con `offset_amount`, `owed_to_me_allocations[]`, `i_owe_allocations[]`, `summary_before` y `summary_after`.
+
+### `POST /api/offsets`
+Crea atómicamente una propuesta de cuadre bloqueando todas las deudas involucradas en orden determinista (`FOR UPDATE`). Requiere CSRF same-origin.
+
+- **Usuario registrado:** crea `account_offsets` en estado `pending` y abonos espejo `pending` (`payment_method = "offset"`) reservando cupo sin descontar saldos todavía.
+- **Invitado sin cuenta:** aplica el cuadre inmediatamente en estado `confirmed` con trazabilidad del usuario registrado.
+- **201 Created:** `OffsetDetailResponse`.
+
+### `GET /api/offsets` y `GET /api/offsets/pending-confirmations`
+- `GET /api/offsets`: historial propio de cuadres con desglose de ambos lados desde la perspectiva del usuario autenticado.
+- `GET /api/offsets/pending-confirmations`: cuadres `pending` que esperan confirmación del usuario autenticado.
+
+### `POST /api/offsets/{offset_id}/confirm`, `/reject` y `/cancel`
+- `confirm` (solo contraparte): confirma atómicamente todos los abonos espejo, actualiza saldos y marca como `settled` las deudas que llegan a `0.00`.
+- `reject` (solo contraparte): rechaza el cuadre y libera el cupo reservado en todas las deudas.
+- `cancel` (solo proponente): retira una propuesta `pending` liberando el cupo reservado.
+- Los abonos individuales que pertenecen a un cuadre (`offset_id IS NOT NULL`) responden `409 Conflict` si se intentan confirmar/rechazar por separado en `/api/payments/{id}/*`.
