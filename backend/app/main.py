@@ -12,6 +12,7 @@ from app.modules.debts.router import dashboard_router, debts_router, history_rou
 from app.modules.expenses.router import router as expenses_router
 from app.modules.guests.router import admin_router as admin_guests_router
 from app.modules.guests.router import router as guests_router
+from app.modules.offsets.router import router as offsets_router
 from app.modules.payments.router import debt_payments_router, payments_router
 from app.modules.users.router import directory_router as users_directory_router
 from app.modules.users.router import router as admin_users_router
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
     application.include_router(debts_router)
     application.include_router(debt_payments_router)
     application.include_router(payments_router)
+    application.include_router(offsets_router)
     application.include_router(dashboard_router)
     application.include_router(history_router)
     application.include_router(stats_router)
