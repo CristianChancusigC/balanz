@@ -107,6 +107,7 @@ def _to_payment_summary(payment: Payment, *, submitter_name: str | None, confirm
         confirmed_by_name=confirmer_name,
         confirmed_at=payment.confirmed_at,
         rejection_note=payment.rejection_note,
+        offset_id=payment.offset_id,
     )
 
 
@@ -229,6 +230,11 @@ def confirm_payment(
             raise PaymentActionForbiddenError("Solo el acreedor puede confirmar este abono")
         raise PaymentResourceNotFoundError("Abono no encontrado")
 
+    if payment.offset_id is not None:
+        raise PaymentStateConflictError(
+            "Este abono pertenece a un cuadre de cuentas; confírmalo desde el cuadre."
+        )
+
     if payment.status != PaymentStatus.PENDING.value:
         raise PaymentStateConflictError("Este abono ya fue procesado")
 
@@ -296,6 +302,11 @@ def reject_payment(
             raise PaymentActionForbiddenError("Solo el acreedor puede rechazar este abono")
         raise PaymentResourceNotFoundError("Abono no encontrado")
 
+    if payment.offset_id is not None:
+        raise PaymentStateConflictError(
+            "Este abono pertenece a un cuadre de cuentas; recházalo desde el cuadre."
+        )
+
     if payment.status != PaymentStatus.PENDING.value:
         raise PaymentStateConflictError("Este abono ya fue procesado")
 
@@ -336,6 +347,7 @@ def list_pending_confirmations(
             .join(creditor_ep, Debt.creditor_participant_id == creditor_ep.id)
             .where(
                 Payment.status == PaymentStatus.PENDING.value,
+                Payment.offset_id.is_(None),
                 Debt.status == DebtStatus.OPEN.value,
                 or_(
                     creditor_ep.user_id == current_user.id,

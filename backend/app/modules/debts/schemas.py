@@ -29,6 +29,7 @@ class PaymentSummaryResponse(BaseModel):
     confirmed_by_name: str | None = None
     confirmed_at: datetime | None
     rejection_note: str | None
+    offset_id: UUID | None = None
 
 
 class DebtItemResponse(BaseModel):
@@ -81,6 +82,7 @@ class DashboardResponse(BaseModel):
     i_owe_total: Decimal
     net_balance: Decimal
     pending_confirmations_count: int
+    pending_offsets_count: int = 0
     open_debts_count: int
     recent_debts: list[DebtItemResponse]
     people_balances: list[PersonBalanceSummary] = []
