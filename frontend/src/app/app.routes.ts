@@ -70,6 +70,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'calculator',
+        loadComponent: () =>
+          import('./features/calculator/calculator-page.component').then(
+            (m) => m.CalculatorPageComponent,
+          ),
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile-page.component').then(
