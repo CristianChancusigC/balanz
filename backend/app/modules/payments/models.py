@@ -12,6 +12,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.modules.debts.models import Debt
+    from app.modules.offsets.models import AccountOffset
     from app.modules.users.models import Profile
 
 
@@ -19,6 +20,7 @@ class PaymentMethod(StrEnum):
     CASH = "cash"
     TRANSFER = "transfer"
     OTHER = "other"
+    OFFSET = "offset"
 
 
 class PaymentStatus(StrEnum):
@@ -32,7 +34,7 @@ class Payment(Base):
     __table_args__ = (
         CheckConstraint("amount > 0", name="amount_positive"),
         CheckConstraint(
-            "payment_method IN ('cash', 'transfer', 'other')",
+            "payment_method IN ('cash', 'transfer', 'other', 'offset')",
             name="payment_method_valid",
         ),
         CheckConstraint(
@@ -43,6 +45,7 @@ class Payment(Base):
         Index("ix_payments_status", "status"),
         Index("ix_payments_submitted_by", "submitted_by"),
         Index("ix_payments_debt_id_status", "debt_id", "status"),
+        Index("ix_payments_offset_id", "offset_id"),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -77,7 +80,13 @@ class Payment(Base):
     )
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     rejection_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    offset_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("account_offsets.id"),
+        nullable=True,
+    )
 
     debt: Mapped["Debt"] = relationship(back_populates="payments")
     submitter: Mapped["Profile"] = relationship(foreign_keys=[submitted_by])
     confirmer: Mapped["Profile | None"] = relationship(foreign_keys=[confirmed_by])
+    offset: Mapped["AccountOffset | None"] = relationship(back_populates="payments")
