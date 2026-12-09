@@ -83,8 +83,10 @@ def get_my_history(
     person: Annotated[str | None, Query(max_length=120)] = None,
     date_from: Annotated[date | None, Query()] = None,
     date_to: Annotated[date | None, Query()] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> HistoryListResponse:
-    items = list_user_history(
+    all_items = list_user_history(
         db,
         current_user=current_user,
         category=category,
@@ -94,7 +96,19 @@ def get_my_history(
         date_from=date_from,
         date_to=date_to,
     )
-    return HistoryListResponse(items=items, total=len(items))
+    total = len(all_items)
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    offset = (page - 1) * page_size
+    paginated = all_items[offset : offset + page_size]
+    return HistoryListResponse(
+        items=paginated,
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+        has_next=page < total_pages,
+        has_prev=page > 1,
+    )
 
 
 @stats_router.get("", response_model=PersonalStatsResponse)

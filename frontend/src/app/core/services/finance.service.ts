@@ -144,6 +144,8 @@ export class FinanceService {
     person?: string;
     date_from?: string;
     date_to?: string;
+    page?: number;
+    page_size?: number;
   }): Observable<HistoryListResponse> {
     let params = new HttpParams();
     if (filters?.category) {
@@ -163,6 +165,12 @@ export class FinanceService {
     }
     if (filters?.date_to) {
       params = params.set('date_to', filters.date_to);
+    }
+    if (filters?.page) {
+      params = params.set('page', String(filters.page));
+    }
+    if (filters?.page_size) {
+      params = params.set('page_size', String(filters.page_size));
     }
     return this.http.get<HistoryListResponse>('/api/history', { params });
   }

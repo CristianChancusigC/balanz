@@ -214,12 +214,24 @@ def test_personal_stats_distinguishes_paid_vs_share_and_dashboard_people_balance
     assert by_name["Sofía"]["net_balance"] == "13.00"
     assert by_name["Sofía"]["open_debts_count"] == 2
 
-    # Check History direction filter (owed_to_me vs i_owe) combined with status=open
-    owed_hist = client.get("/api/history?direction=owed_to_me&status=open")
+    # Check History direction filter (owed_to_me vs i_owe) combined with status=open and pagination
+    owed_hist = client.get("/api/history?direction=owed_to_me&status=open&page=1&page_size=2")
     assert owed_hist.status_code == 200
-    owed_items = owed_hist.json()["items"]
-    assert len(owed_items) == 3
+    owed_body = owed_hist.json()
+    assert owed_body["total"] == 3
+    assert owed_body["page"] == 1
+    assert owed_body["page_size"] == 2
+    assert owed_body["total_pages"] == 2
+    assert owed_body["has_next"] is True
+    assert owed_body["has_prev"] is False
+    owed_items = owed_body["items"]
+    assert len(owed_items) == 2
     assert all(item["direction"] == "owed_to_me" and item["status"] == "open" for item in owed_items)
+
+    owed_page2 = client.get("/api/history?direction=owed_to_me&status=open&page=2&page_size=2").json()
+    assert len(owed_page2["items"]) == 1
+    assert owed_page2["has_next"] is False
+    assert owed_page2["has_prev"] is True
 
     i_owe_hist = client.get("/api/history?direction=i_owe&status=open")
     assert i_owe_hist.status_code == 200

@@ -149,3 +149,8 @@ class HistoryItemResponse(BaseModel):
 class HistoryListResponse(BaseModel):
     items: list[HistoryItemResponse]
     total: int
+    page: int = 1
+    page_size: int = 20
+    total_pages: int = 1
+    has_next: bool = False
+    has_prev: bool = False
