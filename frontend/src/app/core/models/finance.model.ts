@@ -35,7 +35,7 @@ export interface CounterpartySummary {
   is_guest_unlinked: boolean;
 }
 
-export type PaymentMethod = 'cash' | 'transfer' | 'other';
+export type PaymentMethod = 'cash' | 'transfer' | 'other' | 'offset';
 export type PaymentStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface PaymentSummary {
@@ -51,6 +51,7 @@ export interface PaymentSummary {
   confirmed_by_name?: string | null;
   confirmed_at: string | null;
   rejection_note: string | null;
+  offset_id?: string | null;
 }
 
 export type DebtDirection = 'owed_to_me' | 'i_owe';
@@ -107,6 +108,7 @@ export interface DashboardResponse {
   i_owe_total: string;
   net_balance: string;
   pending_confirmations_count: number;
+  pending_offsets_count?: number;
   open_debts_count: number;
   recent_debts: DebtItem[];
   people_balances?: PersonBalanceSummary[];
@@ -329,4 +331,115 @@ export interface GroupOutingDetail {
   participants: GroupParticipantBreakdown[];
   debts: GroupOutingDebtItem[];
   created_at: string;
+}
+
+export type OffsetStatus = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+
+export interface OffsetCandidateDebt {
+  debt_id: string;
+  expense_id: string;
+  expense_title: string;
+  expense_date: string;
+  original_amount: string;
+  remaining_amount: string;
+  available_amount: string;
+}
+
+export interface OffsetCandidateSummary {
+  counterparty_kind: 'user' | 'guest';
+  counterparty_id: string;
+  display_name: string;
+  is_guest_unlinked: boolean;
+  currency: string;
+  owed_to_me_available: string;
+  i_owe_available: string;
+  max_offset_amount: string;
+  owed_to_me_debts: OffsetCandidateDebt[];
+  i_owe_debts: OffsetCandidateDebt[];
+}
+
+export interface OffsetCandidateListResponse {
+  items: OffsetCandidateSummary[];
+  total: number;
+}
+
+export interface OffsetPreviewRequest {
+  counterparty_kind: 'user' | 'guest';
+  counterparty_id: string;
+  owed_to_me_debt_ids?: string[] | null;
+  i_owe_debt_ids?: string[] | null;
+}
+
+export interface CreateOffsetRequest extends OffsetPreviewRequest {
+  note?: string | null;
+}
+
+export interface OffsetDebtAllocation {
+  debt_id: string;
+  expense_id: string;
+  expense_title: string;
+  expense_date: string;
+  remaining_before: string;
+  offset_amount: string;
+  remaining_after: string;
+  will_settle: boolean;
+}
+
+export interface OffsetBalancePair {
+  owed_to_me: string;
+  i_owe: string;
+}
+
+export interface OffsetPreviewResponse {
+  counterparty_kind: 'user' | 'guest';
+  counterparty_id: string;
+  counterparty_display_name: string;
+  is_guest_unlinked: boolean;
+  requires_confirmation: boolean;
+  currency: string;
+  offset_amount: string;
+  owed_to_me_allocations: OffsetDebtAllocation[];
+  i_owe_allocations: OffsetDebtAllocation[];
+  summary_before: OffsetBalancePair;
+  summary_after: OffsetBalancePair;
+}
+
+export interface OffsetPaymentItem {
+  payment_id: string;
+  debt_id: string;
+  expense_id: string;
+  expense_title: string;
+  expense_date: string;
+  direction: DebtDirection;
+  amount: string;
+  debt_original_amount: string;
+  debt_remaining_amount: string;
+  debt_status: string;
+  note: string | null;
+}
+
+export interface OffsetDetail {
+  id: string;
+  status: OffsetStatus;
+  currency: string;
+  total_amount: string;
+  proposer_user_id: string;
+  proposer_name: string;
+  counterparty_display_name: string;
+  is_guest_unlinked: boolean;
+  is_proposer: boolean;
+  can_confirm: boolean;
+  can_reject: boolean;
+  can_cancel: boolean;
+  note: string | null;
+  rejection_note: string | null;
+  created_at: string;
+  resolved_at: string | null;
+  owed_to_me_items: OffsetPaymentItem[];
+  i_owe_items: OffsetPaymentItem[];
+}
+
+export interface OffsetListResponse {
+  items: OffsetDetail[];
+  total: number;
 }

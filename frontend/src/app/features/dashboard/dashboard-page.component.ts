@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 
 import {
   DashboardResponse,
+  OffsetDetail,
   PaymentMethod,
   PendingConfirmationItem,
   PersonBalanceSummary,
@@ -114,18 +115,20 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
           <article
             class="rounded-2xl border bg-white p-5 shadow-xs"
-            [class.border-amber-300]="data.pending_confirmations_count > 0"
-            [class.border-stone-200]="data.pending_confirmations_count === 0"
+            [class.border-amber-300]="totalPendingApprovals(data) > 0"
+            [class.border-stone-200]="totalPendingApprovals(data) === 0"
           >
-            <p class="text-xs font-medium uppercase tracking-wide text-stone-500">Abonos por confirmar</p>
+            <p class="text-xs font-medium uppercase tracking-wide text-stone-500">Por confirmar</p>
             <p
               class="mt-2 text-2xl font-bold tabular-nums"
-              [class.text-amber-700]="data.pending_confirmations_count > 0"
-              [class.text-stone-900]="data.pending_confirmations_count === 0"
+              [class.text-amber-700]="totalPendingApprovals(data) > 0"
+              [class.text-stone-900]="totalPendingApprovals(data) === 0"
             >
-              {{ data.pending_confirmations_count }}
+              {{ totalPendingApprovals(data) }}
             </p>
-            <p class="mt-1 text-xs text-stone-500">Pagos recibidos pendientes</p>
+            <p class="mt-1 text-xs text-stone-500">
+              {{ data.pending_confirmations_count }} abonos · {{ data.pending_offsets_count ?? 0 }} cuadres
+            </p>
           </article>
         </section>
 
@@ -182,41 +185,102 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             } @else {
               <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 @for (person of filteredPeopleBalances(); track person.person_key) {
-                  <a
-                    routerLink="/history"
-                    [queryParams]="personQueryParams(person)"
-                    class="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 transition hover:border-emerald-300"
-                  >
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-2">
-                        <p class="truncate text-sm font-semibold text-stone-900">{{ person.display_name }}</p>
-                        @if (person.is_guest_unlinked) {
-                          <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
-                            Invitado
-                          </span>
+                  <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 space-y-2.5 transition hover:border-emerald-300">
+                    <a
+                      routerLink="/history"
+                      [queryParams]="personQueryParams(person)"
+                      class="flex items-center justify-between gap-3"
+                    >
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <p class="truncate text-sm font-semibold text-stone-900">{{ person.display_name }}</p>
+                          @if (person.is_guest_unlinked) {
+                            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                              Invitado
+                            </span>
+                          }
+                        </div>
+                        <p class="mt-0.5 text-xs text-stone-500">
+                          {{ person.open_debts_count }} {{ person.open_debts_count === 1 ? 'deuda abierta' : 'deudas abiertas' }}
+                        </p>
+                      </div>
+
+                      <div class="shrink-0 text-right space-y-0.5">
+                        @if (peopleFilter() !== 'i_owe' && asNumber(person.owed_to_me) > 0) {
+                          <p class="text-sm font-bold tabular-nums text-emerald-800">
+                            Te debe {{ person.owed_to_me | money: data.currency }}
+                          </p>
+                        }
+                        @if (peopleFilter() !== 'owed_to_me' && asNumber(person.i_owe) > 0) {
+                          <p class="text-sm font-bold tabular-nums text-rose-700">
+                            Le debes {{ person.i_owe | money: data.currency }}
+                          </p>
                         }
                       </div>
-                      <p class="mt-0.5 text-xs text-stone-500">
-                        {{ person.open_debts_count }} {{ person.open_debts_count === 1 ? 'deuda abierta' : 'deudas abiertas' }}
-                      </p>
-                    </div>
+                    </a>
 
-                    <div class="shrink-0 text-right space-y-0.5">
-                      @if (peopleFilter() !== 'i_owe' && asNumber(person.owed_to_me) > 0) {
-                        <p class="text-sm font-bold tabular-nums text-emerald-800">
-                          Te debe {{ person.owed_to_me | money: data.currency }}
-                        </p>
-                      }
-                      @if (peopleFilter() !== 'owed_to_me' && asNumber(person.i_owe) > 0) {
-                        <p class="text-sm font-bold tabular-nums text-rose-700">
-                          Le debes {{ person.i_owe | money: data.currency }}
-                        </p>
-                      }
-                    </div>
-                  </a>
+                    @if (canOffsetWith(person)) {
+                      <div class="border-t border-stone-200/80 pt-2 flex items-center justify-between gap-2">
+                        <span class="text-[11px] text-stone-500">Tienen deudas cruzadas</span>
+                        <a
+                          routerLink="/offsets"
+                          [queryParams]="offsetQueryParams(person)"
+                          class="inline-flex min-h-8 items-center rounded-lg bg-emerald-800 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-900"
+                        >
+                          Cuadrar cuentas
+                        </a>
+                      </div>
+                    }
+                  </div>
                 }
               </div>
             }
+          </section>
+        }
+
+        <!-- Bandeja interactiva de cuadres por confirmar -->
+        @if (pendingOffsets().length > 0) {
+          <section
+            class="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5 space-y-3"
+            aria-label="Cuadres por confirmar"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-semibold text-amber-950">Cuadres de cuentas por confirmar</h2>
+                <p class="text-xs text-amber-900/80">
+                  Propuestas de compensación bilateral pendientes de tu confirmación.
+                </p>
+              </div>
+              <a
+                routerLink="/offsets"
+                class="text-xs font-semibold text-emerald-800 hover:underline"
+              >
+                Abrir módulo de cuadres →
+              </a>
+            </div>
+
+            <div class="space-y-2.5">
+              @for (off of pendingOffsets(); track off.id) {
+                <article class="rounded-xl border border-amber-200/80 bg-white p-4 shadow-xs space-y-2.5">
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p class="text-sm font-bold tabular-nums text-stone-900">
+                        {{ off.proposer_name }} propone cuadrar {{ off.total_amount | money: off.currency }}
+                      </p>
+                      <p class="mt-0.5 text-xs text-stone-600">
+                        Cruza {{ off.owed_to_me_items.length }} a tu favor con {{ off.i_owe_items.length }} a su favor.
+                      </p>
+                    </div>
+                    <a
+                      routerLink="/offsets"
+                      class="inline-flex min-h-9 items-center justify-center rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900"
+                    >
+                      Revisar y confirmar
+                    </a>
+                  </div>
+                </article>
+              }
+            </div>
           </section>
         }
 
@@ -421,6 +485,7 @@ export class DashboardPageComponent implements OnInit {
   protected readonly loading = signal(true);
   protected readonly dashboard = signal<DashboardResponse | null>(null);
   protected readonly pendingConfirmations = signal<PendingConfirmationItem[]>([]);
+  protected readonly pendingOffsets = signal<OffsetDetail[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly feedback = signal<string | null>(null);
   protected readonly confirmingId = signal<string | null>(null);
@@ -461,9 +526,26 @@ export class DashboardPageComponent implements OnInit {
     return Number.parseFloat(value) || 0;
   }
 
+  protected totalPendingApprovals(data: DashboardResponse): number {
+    return data.pending_confirmations_count + (data.pending_offsets_count ?? 0);
+  }
+
+  protected canOffsetWith(person: PersonBalanceSummary): boolean {
+    return this.asNumber(person.owed_to_me) > 0 && this.asNumber(person.i_owe) > 0;
+  }
+
+  protected offsetQueryParams(person: PersonBalanceSummary): Record<string, string> {
+    const [kind, id] = person.person_key.split(':');
+    if ((kind === 'user' || kind === 'guest') && id) {
+      return { kind, id };
+    }
+    return {};
+  }
+
   protected methodLabel(method: PaymentMethod): string {
     if (method === 'cash') return 'Efectivo';
     if (method === 'transfer') return 'Transferencia';
+    if (method === 'offset') return 'Cuadre de cuentas';
     return 'Otro';
   }
 
@@ -547,6 +629,11 @@ export class DashboardPageComponent implements OnInit {
     this.financeService.getPendingConfirmations().subscribe({
       next: (res) => this.pendingConfirmations.set(res.items),
       error: () => this.pendingConfirmations.set([]),
+    });
+
+    this.financeService.getPendingOffsets().subscribe({
+      next: (res) => this.pendingOffsets.set(res.items),
+      error: () => this.pendingOffsets.set([]),
     });
   }
 
