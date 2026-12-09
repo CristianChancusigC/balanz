@@ -1,4 +1,4 @@
-# Contratos de API — Balanz (Fases 1–5)
+# Contratos de API — Balanz (Fases 1–6)
 
 Todos los endpoints se exponen bajo `/api/*` en la misma origin que la SPA Angular (`proxy.conf.json` en local, `vercel.json` en Vercel).
 
@@ -254,7 +254,9 @@ Resumen personal del usuario autenticado (saldos calculados solo con abonos `con
 - `GET /api/debts/{debt_id}`: detalle completo de deuda propia (incluyendo `payments`, `confirmed_paid`, `pending_amount`, `remaining_amount`, `can_cancel_expense`). Devuelve `404` ante terceros no participantes.
 
 ### `GET /api/history`
-Historial cronológico propio (reúne tanto `event_type: "debt"` como `event_type: "payment"`) con filtros opcionales: `category` (`all | individual | group`), `direction` (`owed_to_me | i_owe`), `status` (`open | settled | cancelled | pending | confirmed | rejected`), `person`, `date_from`, `date_to`.
+Historial cronológico propio paginado (reúne tanto `event_type: "debt"` como `event_type: "payment"`) con filtros opcionales: `category` (`all | individual | group`), `direction` (`owed_to_me | i_owe`), `status` (`open | settled | cancelled | pending | confirmed | rejected`), `person`, `date_from`, `date_to`, `page` (`>= 1`, default `1`) y `page_size` (`1..100`, default `20`).
+
+- **200 OK:** `{"items": [...], "total": 42, "page": 1, "page_size": 20, "total_pages": 3, "has_next": true, "has_prev": false}`.
 
 ---
 
@@ -419,3 +421,21 @@ Crea atómicamente una propuesta de cuadre bloqueando todas las deudas involucra
 - `reject` (solo contraparte): rechaza el cuadre y libera el cupo reservado en todas las deudas.
 - `cancel` (solo proponente): retira una propuesta `pending` liberando el cupo reservado.
 - Los abonos individuales que pertenecen a un cuadre (`offset_id IS NOT NULL`) responden `409 Conflict` si se intentan confirmar/rechazar por separado en `/api/payments/{id}/*`.
+
+---
+
+## Gastos recurrentes — Plantillas para borradores (Fase 6 — V1.1)
+
+> Las plantillas son privadas por usuario (`created_by == current_user.id`) y nunca crean deudas automáticamente: sirven para precargar un borrador revisable en `/expenses/new?template=<id>`.
+
+### `GET /api/recurring` y `GET /api/recurring/{template_id}`
+Lista o consulta las plantillas recurrentes del usuario autenticado (`404` ante terceros).
+
+### `POST /api/recurring` *(CSRF same-origin)*
+Crea una plantilla recurrente (`individual` o `group`, frecuencia `weekly | biweekly | monthly | custom`, `next_due_date` opcional y `template_data` validado). Devuelve `201 Created`.
+
+### `PATCH /api/recurring/{template_id}` y `DELETE /api/recurring/{template_id}` *(CSRF same-origin)*
+Actualiza (incluyendo pausar/activar `is_active`) o elimina una plantilla propia sin afectar gastos ni deudas reales ya publicadas.
+
+### `POST /api/recurring/{template_id}/mark-used` *(CSRF same-origin)*
+Actualiza `last_used_at` y avanza `next_due_date` según la frecuencia (`weekly +7d`, `biweekly +14d`, `monthly +1 mes` con ajuste de fin de mes) cuando el usuario publica el borrador.

@@ -7,7 +7,7 @@ Aplicación web privada, mobile-first, para registrar gastos, deudas y abonos en
 ## Documentación principal
 
 - Documento maestro del proyecto: [Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md](./Balanz_Documento_Maestro_v2_Local_Neon_Vercel.md)
-- Contratos de API (Fases 1–5): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
+- Contratos de API (Fases 1–6): [docs/architecture/api-contracts.md](./docs/architecture/api-contracts.md)
 - Arquitectura de seguridad: [docs/architecture/security.md](./docs/architecture/security.md)
 - Registro de decisiones arquitectónicas: [docs/decisions/ADR-001-stack-and-auth-foundation.md](./docs/decisions/ADR-001-stack-and-auth-foundation.md)
 - Infraestructura local, Vercel Hobby y Neon Free: [infra/README.md](./infra/README.md)
@@ -100,4 +100,5 @@ npm test -- --watch=false
 - **Fase 2 — Gastos individuales:** completada, validada en Vercel + Neon y mergeada en `develop`.
 - **Fase 3 — Pagos y doble confirmación (MVP):** completada, validada en Vercel + Neon y mergeada en `develop` y `main`.
 - **Fase 4 — Salidas grupales (V1):** completada y mergeada en `develop`.
-- **Fase 5 — Estadísticas, pulido y cuadre bilateral de cuentas:** implementación completada en `feat/phase-5-stats-and-polish`, incluyendo estadísticas personales (`/stats`), filtros quién me debe / a quién debo, paleta de colores por variables CSS (`frontend/src/styles.css`) con modo claro/oscuro y modo privacidad de saldos (`USD ****.**`), mejora de factura total en salidas grupales y **cuadre bilateral de cuentas** (`/offsets`, migración Alembic `0004_account_offsets`); lista para aplicar `alembic upgrade head` en Neon Free, validar en Vercel Preview y abrir PR hacia `develop`.
+- **Fase 5 — Estadísticas, pulido y cuadre bilateral de cuentas:** completada, migración `0004_account_offsets` aplicada en Neon Free y mergeada en `develop`.
+- **Fase 6 — V1.1 (Calculadora privada, gastos recurrentes y mejoras UX):** implementación completada en `feat/phase-6-v1-1` (migración Alembic `0005_recurring_templates`); lista para aplicar `alembic upgrade head` en Neon Free, validar en Vercel Preview y abrir PR hacia `develop`.
