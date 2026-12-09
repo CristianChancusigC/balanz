@@ -21,6 +21,7 @@ from app.modules.debts.schemas import (
 )
 from app.modules.expenses.models import Expense, ExpenseParticipant, ExpenseStatus, ExpenseType
 from app.modules.guests.models import Guest
+from app.modules.offsets.models import AccountOffset, OffsetStatus
 from app.modules.payments.models import Payment, PaymentStatus
 from app.modules.users.models import Profile, UserRole
 
@@ -317,6 +318,7 @@ def get_user_debt_detail(
                 confirmed_by_name=p.confirmer.display_name if p.confirmer else None,
                 confirmed_at=p.confirmed_at,
                 rejection_note=p.rejection_note,
+                offset_id=p.offset_id,
             )
             for p in ordered_payments
         ],
@@ -385,7 +387,7 @@ def get_user_dashboard(db: Session, *, current_user: Profile) -> DashboardRespon
             else:
                 i_owe += item.remaining_amount
 
-    # Count pending payments awaiting confirmation by current_user (as creditor)
+    # Count individual pending payments awaiting confirmation by current_user (as creditor)
     creditor_ep = aliased(ExpenseParticipant)
     linked_guest_ids = select(Guest.id).where(Guest.linked_user_id == current_user.id)
     pending_confirmations = (
@@ -395,10 +397,24 @@ def get_user_dashboard(db: Session, *, current_user: Profile) -> DashboardRespon
             .join(creditor_ep, Debt.creditor_participant_id == creditor_ep.id)
             .where(
                 Payment.status == PaymentStatus.PENDING.value,
+                Payment.offset_id.is_(None),
                 Debt.status == DebtStatus.OPEN.value,
                 or_(
                     creditor_ep.user_id == current_user.id,
                     creditor_ep.guest_id.in_(linked_guest_ids),
+                ),
+            )
+        ).scalar_one()
+        or 0
+    )
+
+    pending_offsets = (
+        db.execute(
+            select(func.count(AccountOffset.id)).where(
+                AccountOffset.status == OffsetStatus.PENDING.value,
+                or_(
+                    AccountOffset.counterparty_user_id == current_user.id,
+                    AccountOffset.counterparty_guest_id.in_(linked_guest_ids),
                 ),
             )
         ).scalar_one()
@@ -413,6 +429,7 @@ def get_user_dashboard(db: Session, *, current_user: Profile) -> DashboardRespon
         i_owe_total=i_owe,
         net_balance=_quantize(owed_to_me - i_owe),
         pending_confirmations_count=int(pending_confirmations),
+        pending_offsets_count=int(pending_offsets),
         open_debts_count=open_count,
         recent_debts=all_debts[:5],
         people_balances=_build_people_balances(all_debts),
