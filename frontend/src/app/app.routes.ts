@@ -63,6 +63,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'offsets',
+        loadComponent: () =>
+          import('./features/offsets/offsets-page.component').then(
+            (m) => m.OffsetsPageComponent,
+          ),
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile-page.component').then(
