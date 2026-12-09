@@ -82,6 +82,29 @@ import { AuthService } from '../../core/services/auth.service';
             Cuadrar cuentas
           </a>
 
+          <a
+            routerLink="/recurring"
+            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+          >
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0 1 13.66-5.66L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.66 5.66L4 15.5M4 20v-4.5h4.5" />
+            </svg>
+            Recurrentes
+          </a>
+
+          <a
+            routerLink="/calculator"
+            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+          >
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="4" y="3" width="16" height="18" rx="2" />
+              <path stroke-linecap="round" d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2" />
+            </svg>
+            Calculadora privada
+          </a>
+
           @if (authService.isAdmin()) {
             <a
               routerLink="/admin/users"
