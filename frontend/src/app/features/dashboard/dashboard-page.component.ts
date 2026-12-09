@@ -92,7 +92,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
           >
             <p class="text-xs font-medium uppercase tracking-wide text-stone-500">Te deben</p>
             <p class="mt-2 text-2xl font-bold tabular-nums text-emerald-800">
-              {{ data.owed_to_me_total | money: data.currency }}
+              {{ data.owed_to_me_total | money: data.currency: true }}
             </p>
             <p class="mt-1 text-xs font-medium text-emerald-700">Ver quién te debe →</p>
           </a>
@@ -108,7 +108,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
               [class.text-rose-700]="asNumber(data.i_owe_total) > 0"
               [class.text-stone-900]="asNumber(data.i_owe_total) === 0"
             >
-              {{ data.i_owe_total | money: data.currency }}
+              {{ data.i_owe_total | money: data.currency: true }}
             </p>
             <p class="mt-1 text-xs text-stone-500">Ver a quién debes →</p>
           </a>

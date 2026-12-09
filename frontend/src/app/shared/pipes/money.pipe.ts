@@ -12,7 +12,7 @@ export class MoneyPipe implements PipeTransform {
   transform(
     value: string | number | null | undefined,
     currency = 'USD',
-    maskable = true,
+    maskable = false,
   ): string {
     if (maskable && this.privacy?.hideBalances()) {
       return `${currency} ****.**`;
