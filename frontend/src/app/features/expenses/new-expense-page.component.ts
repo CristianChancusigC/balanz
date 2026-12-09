@@ -1,12 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import {
   CreateGroupExpensePayload,
   GroupExpensePreviewResponse,
   GuestItem,
+  RecurringTemplateItem,
   SplitMode,
   UserDirectoryItem,
 } from '../../core/models/finance.model';
@@ -76,6 +77,13 @@ interface GroupParticipantRow {
           Salida grupal
         </button>
       </div>
+
+      @if (loadedTemplateTitle(); as tplTitle) {
+        <div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-950">
+          <strong class="font-semibold">Borrador desde plantilla recurrente:</strong> {{ tplTitle }}.
+          Revisa los montos y participantes antes de publicar.
+        </div>
+      }
 
       @if (error(); as err) {
         <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -838,7 +846,12 @@ export class NewExpensePageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly financeService = inject(FinanceService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+
+  protected readonly loadedTemplateId = signal<string | null>(null);
+  protected readonly loadedTemplateTitle = signal<string | null>(null);
+  private pendingTemplate: RecurringTemplateItem | null = null;
 
   protected readonly mode = signal<'individual' | 'group'>('individual');
   protected readonly users = signal<UserDirectoryItem[]>([]);
@@ -969,6 +982,18 @@ export class NewExpensePageComponent implements OnInit {
   ngOnInit(): void {
     this.initSelfParticipant();
     this.loadPeople();
+    const templateId = this.route.snapshot.queryParamMap.get('template');
+    if (templateId) {
+      this.financeService.getRecurringTemplate(templateId).subscribe({
+        next: (tpl) => {
+          this.pendingTemplate = tpl;
+          this.applyPendingTemplate();
+        },
+        error: () => {
+          this.error.set('No se pudo cargar la plantilla recurrente seleccionada.');
+        },
+      });
+    }
   }
 
   protected asNumber(value: string): number {
@@ -1287,6 +1312,7 @@ export class NewExpensePageComponent implements OnInit {
     this.financeService.createGroupExpense(payload).subscribe({
       next: (created) => {
         this.submitting.set(false);
+        this.markLoadedTemplateUsedIfAny();
         void this.router.navigate(['/outings', created.id]);
       },
       error: (err: unknown) => {
@@ -1327,6 +1353,7 @@ export class NewExpensePageComponent implements OnInit {
       .subscribe({
         next: (res) => {
           this.submitting.set(false);
+          this.markLoadedTemplateUsedIfAny();
           void this.router.navigate(['/debts', res.debt.id]);
         },
         error: (err: unknown) => {
@@ -1428,6 +1455,7 @@ export class NewExpensePageComponent implements OnInit {
       next: (res) => {
         this.users.set(res.items);
         this.loadingPeople.set(false);
+        this.applyPendingTemplate();
       },
       error: () => {
         this.loadingPeople.set(false);
@@ -1435,7 +1463,93 @@ export class NewExpensePageComponent implements OnInit {
     });
 
     this.financeService.getGuests().subscribe({
-      next: (res) => this.guests.set(res.items),
+      next: (res) => {
+        this.guests.set(res.items);
+        this.applyPendingTemplate();
+      },
+      error: () => {},
+    });
+  }
+
+  private applyPendingTemplate(): void {
+    const tpl = this.pendingTemplate;
+    if (!tpl) {
+      return;
+    }
+    this.loadedTemplateId.set(tpl.id);
+    this.loadedTemplateTitle.set(tpl.title);
+
+    if (tpl.expense_type === 'individual') {
+      this.mode.set('individual');
+      const d = tpl.template_data;
+      if (d.counterparty_type === 'user' || d.counterparty_type === 'guest') {
+        this.counterpartyType.set(d.counterparty_type);
+      }
+      if (d.payer === 'me' || d.payer === 'counterparty') {
+        this.payer.set(d.payer);
+      }
+      this.form.patchValue({
+        title: tpl.title,
+        description: tpl.description ?? '',
+        amount: d.amount ?? '',
+        counterparty_id: d.counterparty_id ?? '',
+        expense_date: this.todayIso(),
+      });
+      return;
+    }
+
+    this.mode.set('group');
+    const d = tpl.template_data;
+    this.groupTitle.set(tpl.title);
+    this.groupDescription.set(tpl.description ?? '');
+    this.groupDate.set(this.todayIso());
+    this.groupTotalBill.set(d.total_bill ?? '');
+    this.groupPaymentMode.set(d.payment_mode === 'multiple' ? 'multiple' : 'single');
+    if (d.split_mode === 'equal' || d.split_mode === 'custom' || d.split_mode === 'percentage') {
+      this.splitMode.set(d.split_mode);
+    }
+
+    const me = this.authService.user();
+    const userMap = new Map(this.users().map((u) => [u.id, u.display_name]));
+    const guestMap = new Map(this.guests().map((g) => [g.id, g.display_name]));
+
+    if (d.participants && d.participants.length > 0) {
+      const built: GroupParticipantRow[] = d.participants.map((p) => {
+        const isSelf = p.kind === 'user' && me?.id === p.id;
+        const name = isSelf
+          ? (me?.display_name ?? 'Tú')
+          : p.kind === 'user'
+            ? (userMap.get(p.id) ?? 'Usuario')
+            : (guestMap.get(p.id) ?? 'Invitado');
+        return {
+          kind: p.kind,
+          id: p.id,
+          display_name: name,
+          isSelf,
+          paid_amount: p.paid_amount ?? '0',
+          share_amount: p.share_amount ?? '',
+          share_percentage: p.share_percentage ?? '',
+        };
+      });
+      this.groupParticipants.set(built);
+      if (d.single_payer_kind && d.single_payer_id) {
+        this.singlePayerKey.set(`${d.single_payer_kind}:${d.single_payer_id}`);
+      } else if (built.length > 0) {
+        this.singlePayerKey.set(this.participantKey(built[0]));
+      }
+      if (this.groupPaymentMode() === 'single') {
+        this.syncSinglePayerAmounts();
+      }
+    }
+  }
+
+  private markLoadedTemplateUsedIfAny(): void {
+    const templateId = this.loadedTemplateId();
+    if (!templateId) {
+      return;
+    }
+    this.financeService.markRecurringTemplateUsed(templateId).subscribe({
+      next: () => {},
       error: () => {},
     });
   }

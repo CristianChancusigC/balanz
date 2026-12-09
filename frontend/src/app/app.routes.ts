@@ -77,6 +77,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'recurring',
+        loadComponent: () =>
+          import('./features/recurring/recurring-page.component').then(
+            (m) => m.RecurringPageComponent,
+          ),
+      },
+      {
         path: 'profile',
         loadComponent: () =>
           import('./features/profile/profile-page.component').then(

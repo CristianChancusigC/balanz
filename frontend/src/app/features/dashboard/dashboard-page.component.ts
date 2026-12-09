@@ -132,6 +132,28 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
           </article>
         </section>
 
+        <!-- Accesos rápidos a herramientas (especialmente útil en móvil) -->
+        <section class="flex flex-wrap gap-2" aria-label="Accesos rápidos">
+          <a
+            routerLink="/offsets"
+            class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 shadow-xs transition hover:border-emerald-300"
+          >
+            Cuadrar cuentas
+          </a>
+          <a
+            routerLink="/recurring"
+            class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 shadow-xs transition hover:border-emerald-300"
+          >
+            Gastos recurrentes
+          </a>
+          <a
+            routerLink="/calculator"
+            class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 shadow-xs transition hover:border-emerald-300"
+          >
+            Calculadora privada
+          </a>
+        </section>
+
         <!-- Saldos pendientes por persona -->
         @if ((data.people_balances?.length ?? 0) > 0) {
           <section class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5 space-y-3" aria-label="Saldos pendientes por persona">
