@@ -448,3 +448,65 @@ export interface OffsetListResponse {
   items: OffsetDetail[];
   total: number;
 }
+
+export type RecurringFrequency = 'weekly' | 'biweekly' | 'monthly' | 'custom';
+
+export interface RecurringParticipantTemplate {
+  kind: 'user' | 'guest';
+  id: string;
+  paid_amount: string;
+  share_amount?: string | null;
+  share_percentage?: string | null;
+}
+
+export interface RecurringTemplateData {
+  amount?: string | null;
+  counterparty_type?: 'user' | 'guest' | null;
+  counterparty_id?: string | null;
+  payer?: 'me' | 'counterparty' | null;
+  total_bill?: string | null;
+  payment_mode?: 'single' | 'multiple' | null;
+  single_payer_kind?: 'user' | 'guest' | null;
+  single_payer_id?: string | null;
+  split_mode?: SplitMode | null;
+  participants?: RecurringParticipantTemplate[] | null;
+}
+
+export interface RecurringTemplateItem {
+  id: string;
+  title: string;
+  description: string | null;
+  expense_type: 'individual' | 'group';
+  currency: string;
+  frequency: RecurringFrequency;
+  next_due_date: string | null;
+  is_active: boolean;
+  template_data: RecurringTemplateData;
+  last_used_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecurringTemplateListResponse {
+  items: RecurringTemplateItem[];
+  total: number;
+}
+
+export interface CreateRecurringTemplatePayload {
+  title: string;
+  description?: string | null;
+  expense_type: 'individual' | 'group';
+  currency?: string;
+  frequency: RecurringFrequency;
+  next_due_date?: string | null;
+  template_data: RecurringTemplateData;
+}
+
+export interface UpdateRecurringTemplatePayload {
+  title?: string;
+  description?: string | null;
+  frequency?: RecurringFrequency;
+  next_due_date?: string | null;
+  is_active?: boolean;
+  template_data?: RecurringTemplateData;
+}

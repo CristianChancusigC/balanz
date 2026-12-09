@@ -7,6 +7,7 @@ import {
   CreateIndividualExpensePayload,
   CreateOffsetRequest,
   CreatePaymentPayload,
+  CreateRecurringTemplatePayload,
   DashboardResponse,
   DebtDetail,
   DebtDirection,
@@ -28,7 +29,10 @@ import {
   PaymentMutationResponse,
   PendingConfirmationListResponse,
   PersonalStatsResponse,
+  RecurringTemplateItem,
+  RecurringTemplateListResponse,
   RejectPaymentPayload,
+  UpdateRecurringTemplatePayload,
   UserDirectoryResponse,
 } from '../models/finance.model';
 import { MessageResponse } from '../models/user.model';
@@ -232,5 +236,34 @@ export class FinanceService {
 
   cancelOffset(offsetId: string): Observable<OffsetDetail> {
     return this.http.post<OffsetDetail>(`/api/offsets/${offsetId}/cancel`, {});
+  }
+
+  getRecurringTemplates(): Observable<RecurringTemplateListResponse> {
+    return this.http.get<RecurringTemplateListResponse>('/api/recurring');
+  }
+
+  getRecurringTemplate(templateId: string): Observable<RecurringTemplateItem> {
+    return this.http.get<RecurringTemplateItem>(`/api/recurring/${templateId}`);
+  }
+
+  createRecurringTemplate(
+    payload: CreateRecurringTemplatePayload,
+  ): Observable<RecurringTemplateItem> {
+    return this.http.post<RecurringTemplateItem>('/api/recurring', payload);
+  }
+
+  updateRecurringTemplate(
+    templateId: string,
+    payload: UpdateRecurringTemplatePayload,
+  ): Observable<RecurringTemplateItem> {
+    return this.http.patch<RecurringTemplateItem>(`/api/recurring/${templateId}`, payload);
+  }
+
+  deleteRecurringTemplate(templateId: string): Observable<void> {
+    return this.http.delete<void>(`/api/recurring/${templateId}`);
+  }
+
+  markRecurringTemplateUsed(templateId: string): Observable<RecurringTemplateItem> {
+    return this.http.post<RecurringTemplateItem>(`/api/recurring/${templateId}/mark-used`, {});
   }
 }
