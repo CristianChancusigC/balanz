@@ -88,6 +88,10 @@ describe('DashboardPageComponent', () => {
     expect(pendingReq.request.method).toBe('GET');
     pendingReq.flush({ items: [], total: 0 });
 
+    const pendingOffsetsReq = httpMock.expectOne('/api/offsets/pending-confirmations');
+    expect(pendingOffsetsReq.request.method).toBe('GET');
+    pendingOffsetsReq.flush({ items: [], total: 0 });
+
     await fixture.whenStable();
     fixture.detectChanges();
 
