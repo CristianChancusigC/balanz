@@ -1,9 +1,9 @@
 
 # BALANZ — Documento maestro del proyecto
 
-**Versión:** 2.0  
+**Versión:** 2.1  
 **Fecha:** 8 de diciembre de 2026  
-**Estado:** Fases 0–4 integradas en `develop`; Fase 5 + Cuadre bilateral de cuentas completados en `feat/phase-5-stats-and-polish`  
+**Estado:** Fases 0–5 integradas en `develop`; V1.1 — Fase 6 completada en `feat/phase-6-v1-1`  
 **Propósito del documento:** servir como contexto base para un agente de desarrollo de software.
 
 > **Concepto:** Balanz es una aplicación web privada para registrar gastos y deudas entre amigos, compañeros y pequeños grupos. No procesa dinero ni realiza transferencias: registra quién pagó, quién debe, cuánto falta y qué pagos han sido confirmados.
@@ -758,19 +758,21 @@ Referencias oficiales y límites sujetos a cambios:
 - [x] Pruebas automatizadas (`53` pruebas backend `pytest` de motor/API/privacidad/pagos + `15` pruebas frontend Vitest de directiva numérica, creación con vista previa y detalle de salida) y contratos API actualizados.
 - [x] Validación en Vercel Preview y promoción por PR a `develop`.
 
-### Fase 5 — Estadísticas y pulido *(Implementada en `feat/phase-5-stats-and-polish`, lista para PR a `develop`)*
+### Fase 5 — Estadísticas y pulido *(Completada, migración 0004 aplicada y mergeada en `develop`)*
 - [x] Estadísticas personales (`GET /api/stats` y vista `/stats`): distinción entre monto pagado (`total_paid_amount`) y gasto personal real (`total_personal_share`), abonos confirmados del período, conteo de salidas grupales e individuales, gasto mensual y personas con más interacciones, con filtros de período.
 - [x] Dashboard ampliado (`people_balances` en `/api/dashboard`) y filtro **Quién me debe / A quién debo** (`direction=owed_to_me | i_owe` en `/api/history`), permitiendo ver rápidamente por persona cuánto te deben y cuánto debes.
-- [x] Sistema centralizado de variables CSS de paleta de colores (`--balanz-*` en `frontend/src/styles.css`), selector de **Modo claro / Modo oscuro** y modo de **Privacidad de saldos** (icono de ojo estilo bancario que enmascara montos como `USD ****.**`) desde Inicio, Estadísticas y Perfil y configuraciones (`/profile`).
+- [x] Sistema centralizado de variables CSS de paleta de colores (`--balanz-*` en `frontend/src/styles.css`), selector de **Modo claro / Modo oscuro** y modo de **Privacidad de saldos** (icono de ojo estilo bancario que enmascara los totales `Te deben` / `Debes` / `Balance neto` como `USD ****.**`).
 - [x] Mejora UX en salidas grupales (`/expenses/new`): ingreso del **valor total de la factura** con modalidad **Pagó una persona** (asignación automática del total) o **Pagaron por partes** (con indicador en vivo de faltante y botón rápido **Asignar restante**).
 - [x] **Cuadre bilateral de cuentas (`/offsets` y `/api/offsets/*`):** migración Alembic `0004_account_offsets` (`account_offsets` + `payments.offset_id` + `payment_method = 'offset'`), selección automática FIFO con checkboxes opcionales, vista previa Antes → Después, abonos espejo con trazabilidad cruzada para ambas partes y doble confirmación transaccional (`confirm`, `reject`, `cancel`).
-- [x] Pulido responsive, accesibilidad (`aria-pressed`, `role="group"`, foco visible global), revisión de seguridad (`docs/architecture/security.md`) y pruebas automatizadas (`57` backend `pytest` + `20` frontend Vitest).
-- [ ] Aplicar migración `0004_account_offsets` en Neon Free, validar en Vercel Preview y promover por PR a `develop`.
+- [x] Pulido responsive, accesibilidad (`aria-pressed`, `role="group"`, foco visible global), revisión de seguridad (`docs/architecture/security.md`) y pruebas automatizadas.
+- [x] Migración `0004_account_offsets` aplicada en Neon Free, validada en Vercel Preview y promovida por PR a `develop`.
 
-### Fase 6 — V1.1
-- Calculadora privada.
-- Gastos recurrentes.
-- Mejoras basadas en uso real.
+### Fase 6 — V1.1 *(Implementada en `feat/phase-6-v1-1`, lista para migración 0005 en Neon y PR a `develop`)*
+- [x] **Mejoras basadas en uso real:** privacidad con icono de ojo acotada únicamente a los totales `Te deben` / `Debes` / `Balance neto` (manteniendo visibles los movimientos), paginación real en `GET /api/history` y Movimientos (`20` por página), y lenguaje/ayudante clarificado en salidas grupales (**Partes iguales / Monto por persona / Por porcentaje**, `"Le corresponde pagar (USD)"`, botón **Repartir restante en partes iguales**).
+- [x] **Calculadora privada de deudas (`/calculator`):** utilidad 100% local en frontend, independiente de las deudas reales de Balanz, con cálculo exacto en centavos de saldos netos, liquidación mínima simplificada y copia de resumen.
+- [x] **Gastos recurrentes (`/recurring` y `/api/recurring/*`):** migración Alembic `0005_recurring_templates` (`recurring_templates`), CRUD privado por usuario con frecuencias (`weekly`, `biweekly`, `monthly`, `custom`) y flujo de **borrador revisable** (`/expenses/new?template=<id>`) que avanza `next_due_date` al publicar sin crear deudas automáticamente.
+- [x] Pruebas automatizadas (`58` pruebas backend `pytest` + `26` pruebas frontend Vitest) y contratos API actualizados.
+- [ ] Aplicar migración `0005_recurring_templates` en Neon Free, validar en Vercel Preview y promover por PR a `develop`.
 
 ## 16. Criterios de aceptación del MVP
 
