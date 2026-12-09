@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 import {
   CreateGroupExpensePayload,
   CreateIndividualExpensePayload,
+  CreateOffsetRequest,
   CreatePaymentPayload,
   DashboardResponse,
   DebtDetail,
@@ -18,6 +19,12 @@ import {
   GuestListResponse,
   HistoryListResponse,
   HistoryStatus,
+  OffsetCandidateListResponse,
+  OffsetDetail,
+  OffsetListResponse,
+  OffsetPreviewRequest,
+  OffsetPreviewResponse,
+  OffsetStatus,
   PaymentMutationResponse,
   PendingConfirmationListResponse,
   PersonalStatsResponse,
@@ -169,5 +176,53 @@ export class FinanceService {
       params = params.set('date_to', filters.date_to);
     }
     return this.http.get<PersonalStatsResponse>('/api/stats', { params });
+  }
+
+  getOffsetCandidates(filters?: {
+    counterparty_kind?: 'user' | 'guest';
+    counterparty_id?: string;
+  }): Observable<OffsetCandidateListResponse> {
+    let params = new HttpParams();
+    if (filters?.counterparty_kind) {
+      params = params.set('counterparty_kind', filters.counterparty_kind);
+    }
+    if (filters?.counterparty_id) {
+      params = params.set('counterparty_id', filters.counterparty_id);
+    }
+    return this.http.get<OffsetCandidateListResponse>('/api/offsets/candidates', { params });
+  }
+
+  previewOffset(payload: OffsetPreviewRequest): Observable<OffsetPreviewResponse> {
+    return this.http.post<OffsetPreviewResponse>('/api/offsets/preview', payload);
+  }
+
+  createOffset(payload: CreateOffsetRequest): Observable<OffsetDetail> {
+    return this.http.post<OffsetDetail>('/api/offsets', payload);
+  }
+
+  getPendingOffsets(): Observable<OffsetListResponse> {
+    return this.http.get<OffsetListResponse>('/api/offsets/pending-confirmations');
+  }
+
+  getOffsets(status?: OffsetStatus | null): Observable<OffsetListResponse> {
+    let params = new HttpParams();
+    if (status) {
+      params = params.set('status', status);
+    }
+    return this.http.get<OffsetListResponse>('/api/offsets', { params });
+  }
+
+  confirmOffset(offsetId: string): Observable<OffsetDetail> {
+    return this.http.post<OffsetDetail>(`/api/offsets/${offsetId}/confirm`, {});
+  }
+
+  rejectOffset(offsetId: string, rejectionNote?: string | null): Observable<OffsetDetail> {
+    return this.http.post<OffsetDetail>(`/api/offsets/${offsetId}/reject`, {
+      rejection_note: rejectionNote ?? null,
+    });
+  }
+
+  cancelOffset(offsetId: string): Observable<OffsetDetail> {
+    return this.http.post<OffsetDetail>(`/api/offsets/${offsetId}/cancel`, {});
   }
 }

@@ -71,6 +71,17 @@ import { AuthService } from '../../core/services/auth.service';
             Estadísticas
           </a>
 
+          <a
+            routerLink="/offsets"
+            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
+            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+          >
+            <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4 4 4m6 0v12m0 0 4-4m-4 4-4-4" />
+            </svg>
+            Cuadrar cuentas
+          </a>
+
           @if (authService.isAdmin()) {
             <a
               routerLink="/admin/users"

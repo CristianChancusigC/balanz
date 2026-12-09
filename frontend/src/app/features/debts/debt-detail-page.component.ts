@@ -323,7 +323,14 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                     </div>
 
                     <!-- Acciones del acreedor sobre abonos pendientes -->
-                    @if (item.direction === 'owed_to_me' && p.status === 'pending' && item.status === 'open') {
+                    @if (p.offset_id && p.status === 'pending') {
+                      <a
+                        routerLink="/offsets"
+                        class="inline-flex min-h-9 items-center rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        Gestionar desde Cuadres
+                      </a>
+                    } @else if (item.direction === 'owed_to_me' && p.status === 'pending' && item.status === 'open') {
                       <div class="flex flex-wrap gap-2">
                         @if (confirmingPaymentId() === p.id) {
                           <button
@@ -451,6 +458,7 @@ export class DebtDetailPageComponent implements OnInit {
   protected methodLabel(method: PaymentMethod): string {
     if (method === 'cash') return 'Efectivo';
     if (method === 'transfer') return 'Transferencia';
+    if (method === 'offset') return 'Cuadre de cuentas';
     return 'Otro';
   }
 
