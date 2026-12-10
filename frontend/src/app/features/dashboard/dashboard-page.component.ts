@@ -132,26 +132,56 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
           </article>
         </section>
 
-        <!-- Accesos rápidos a herramientas (especialmente útil en móvil) -->
-        <section class="flex flex-wrap gap-2" aria-label="Accesos rápidos">
-          <a
-            routerLink="/offsets"
-            class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 shadow-xs transition hover:border-emerald-300"
-          >
-            Cuadrar cuentas
-          </a>
-          <a
-            routerLink="/recurring"
-            class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 shadow-xs transition hover:border-emerald-300"
-          >
-            Gastos recurrentes
-          </a>
-          <a
-            routerLink="/calculator"
-            class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 shadow-xs transition hover:border-emerald-300"
-          >
-            Calculadora privada
-          </a>
+        <!-- Herramientas rápidas con iconos claros -->
+        <section class="space-y-2.5" aria-label="Herramientas">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-stone-500">Herramientas</h2>
+          <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <a
+              routerLink="/offsets"
+              class="flex flex-col items-start gap-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-xs transition hover:border-emerald-400 sm:flex-row sm:items-center sm:p-4"
+            >
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4 4 4m6 0v12m0 0 4-4m-4 4-4-4" />
+                </svg>
+              </span>
+              <span class="min-w-0">
+                <span class="block text-xs font-semibold text-stone-900 sm:text-sm">Cuadrar cuentas</span>
+                <span class="hidden text-xs text-stone-500 sm:block">Cruza deudas mutuas</span>
+              </span>
+            </a>
+
+            <a
+              routerLink="/recurring"
+              class="flex flex-col items-start gap-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-xs transition hover:border-emerald-400 sm:flex-row sm:items-center sm:p-4"
+            >
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0 1 13.66-5.66L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.66 5.66L4 15.5M4 20v-4.5h4.5" />
+                </svg>
+              </span>
+              <span class="min-w-0">
+                <span class="block text-xs font-semibold text-stone-900 sm:text-sm">Recurrentes</span>
+                <span class="hidden text-xs text-stone-500 sm:block">Plantillas y borradores</span>
+              </span>
+            </a>
+
+            <a
+              routerLink="/calculator"
+              class="flex flex-col items-start gap-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-xs transition hover:border-emerald-400 sm:flex-row sm:items-center sm:p-4"
+            >
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                  <rect x="4" y="3" width="16" height="18" rx="2" />
+                  <path stroke-linecap="round" d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2" />
+                </svg>
+              </span>
+              <span class="min-w-0">
+                <span class="block text-xs font-semibold text-stone-900 sm:text-sm">Calculadora</span>
+                <span class="hidden text-xs text-stone-500 sm:block">Simulación privada</span>
+              </span>
+            </a>
+          </div>
         </section>
 
         <!-- Saldos pendientes por persona -->
