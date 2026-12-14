@@ -55,7 +55,7 @@ describe('AdminUsersPageComponent', () => {
     httpMock.expectOne('/api/guests').flush({ items: [], total: 0 });
   }
 
-  it('allows admin to edit display_name and username inline', () => {
+  it('allows admin to edit display_name, username, and email inline', () => {
     const fixture = TestBed.createComponent(AdminUsersPageComponent);
     fixture.detectChanges();
     flushInitialLoads();
@@ -64,7 +64,12 @@ describe('AdminUsersPageComponent', () => {
     const component = fixture.componentInstance as unknown as {
       openEditUser: (user: UserProfile) => void;
       editForm: {
-        patchValue: (v: { display_name?: string; username?: string; role?: 'admin' | 'member' }) => void;
+        patchValue: (v: {
+          display_name?: string;
+          username?: string;
+          email?: string;
+          role?: 'admin' | 'manager' | 'member';
+        }) => void;
       };
       onConfirmEdit: (user: UserProfile) => void;
     };
@@ -73,6 +78,8 @@ describe('AdminUsersPageComponent', () => {
     component.editForm.patchValue({
       display_name: 'Karen Editada',
       username: ' @Karen.New ',
+      email: ' Karen.Real@Balanz.Local ',
+      role: 'manager',
     });
     component.onConfirmEdit(MOCK_MEMBER);
 
@@ -81,13 +88,16 @@ describe('AdminUsersPageComponent', () => {
     expect(patchReq.request.body).toEqual({
       display_name: 'Karen Editada',
       username: 'karen.new',
-      role: 'member',
+      email: 'karen.real@balanz.local',
+      role: 'manager',
     });
 
     const updatedMember: UserProfile = {
       ...MOCK_MEMBER,
       display_name: 'Karen Editada',
       username: 'karen.new',
+      email: 'karen.real@balanz.local',
+      role: 'manager',
     };
     patchReq.flush(updatedMember);
 
@@ -102,7 +112,7 @@ describe('AdminUsersPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Cuenta @karen.new actualizada');
   });
 
-  it('opens 3-dot submenu and confirmation modal before deleting a user', () => {
+  it('opens 3-dot submenu and concise confirmation modal before deleting a user', () => {
     const fixture = TestBed.createComponent(AdminUsersPageComponent);
     fixture.detectChanges();
     flushInitialLoads();
@@ -122,28 +132,27 @@ describe('AdminUsersPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Desactivar cuenta');
     expect(fixture.nativeElement.textContent).toContain('Eliminar cuenta');
 
-    // Opens delete confirmation pop-up with important guidance
+    // Opens concise delete confirmation pop-up
     component.openDeleteModal(MOCK_MEMBER);
     fixture.detectChanges();
     const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(dialog.textContent).toContain('Eliminar cuenta permanentemente');
-    expect(dialog.textContent).toContain('Lo que debes saber');
-    expect(dialog.textContent).toContain('irreversible');
+    expect(dialog.textContent).toContain('Eliminar cuenta');
+    expect(dialog.textContent).toContain('¿Deseas eliminar esta cuenta permanentemente?');
 
-    // Case 1: 409 Conflict shows error inside modal with option to deactivate instead
+    // Case 1: 409 Conflict shows short error inside modal with option to deactivate instead
     component.onConfirmDelete(MOCK_MEMBER);
     const conflictReq = httpMock.expectOne(`/api/admin/users/${MOCK_MEMBER.id}`);
     expect(conflictReq.request.method).toBe('DELETE');
     conflictReq.flush(
       {
         detail:
-          'Este usuario tiene movimientos o registros asociados y no se puede eliminar. Puedes desactivarlo para revocar su acceso conservando el historial.',
+          'No se puede eliminar porque este usuario ya tiene registros asociados. Puedes desactivarlo en su lugar.',
       },
       { status: 409, statusText: 'Conflict' },
     );
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Desactivar cuenta en su lugar');
+    expect(fixture.nativeElement.textContent).toContain('Desactivar en su lugar');
 
     // Case 2: 204 No Content deletes user and closes modal
     component.onConfirmDelete(MOCK_MEMBER);
@@ -157,5 +166,42 @@ describe('AdminUsersPageComponent', () => {
 
     expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Cuenta @karen eliminada permanentemente.');
+  });
+
+  it('restricts manager menu to member password reset and hides admin actions', () => {
+    const mockManager: UserProfile = {
+      id: '33333333-3333-3333-3333-333333333333',
+      email: 'gestor@balanz.local',
+      username: 'gestor',
+      display_name: 'Gestor Equipo',
+      role: 'manager',
+      is_active: true,
+      created_at: '2026-12-10T00:00:00Z',
+    };
+
+    authService.login({ identifier: 'gestor', password: 'Password123!' }).subscribe();
+    httpMock.expectOne('/api/auth/login').flush(mockManager);
+
+    const fixture = TestBed.createComponent(AdminUsersPageComponent);
+    fixture.detectChanges();
+    flushInitialLoads([MOCK_ADMIN, mockManager, MOCK_MEMBER]);
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance as unknown as {
+      canOpenActionsMenu: (user: UserProfile) => boolean;
+      toggleUserMenu: (userId: string) => void;
+    };
+
+    expect(component.canOpenActionsMenu(MOCK_ADMIN)).toBe(false);
+    expect(component.canOpenActionsMenu(mockManager)).toBe(false);
+    expect(component.canOpenActionsMenu(MOCK_MEMBER)).toBe(true);
+
+    component.toggleUserMenu(MOCK_MEMBER.id);
+    fixture.detectChanges();
+    const menuText = fixture.nativeElement.querySelector('[role="menu"]')?.textContent ?? '';
+    expect(menuText).toContain('Restablecer clave');
+    expect(menuText).not.toContain('Editar cuenta');
+    expect(menuText).not.toContain('Eliminar cuenta');
+    expect(menuText).not.toContain('Desactivar cuenta');
   });
 });

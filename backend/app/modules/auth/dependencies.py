@@ -47,3 +47,14 @@ def require_admin(
             detail="Permisos insuficientes",
         )
     return current_user
+
+
+def require_manager_or_admin(
+    current_user: Annotated[Profile, Depends(get_current_user)],
+) -> Profile:
+    if current_user.role not in (UserRole.ADMIN.value, UserRole.MANAGER.value):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permisos insuficientes",
+        )
+    return current_user

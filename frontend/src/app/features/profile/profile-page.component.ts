@@ -30,10 +30,12 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
               class="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
               [class.bg-emerald-100]="user.role === 'admin'"
               [class.text-emerald-900]="user.role === 'admin'"
-              [class.bg-stone-100]="user.role !== 'admin'"
-              [class.text-stone-700]="user.role !== 'admin'"
+              [class.bg-amber-100]="user.role === 'manager'"
+              [class.text-amber-900]="user.role === 'manager'"
+              [class.bg-stone-100]="user.role === 'member'"
+              [class.text-stone-700]="user.role === 'member'"
             >
-              {{ user.role === 'admin' ? 'Administrador' : 'Miembro' }}
+              {{ user.role === 'admin' ? 'Administrador' : user.role === 'manager' ? 'Gestor' : 'Miembro' }}
             </span>
           </div>
 
@@ -122,7 +124,7 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
                   class="mt-1.5 block min-h-11 w-full cursor-not-allowed rounded-xl border border-stone-200 bg-stone-50 px-3.5 text-sm text-stone-500"
                 />
                 <p class="mt-1 text-xs text-stone-500">
-                  El correo de registro no se modifica para mantener segura tu identidad de acceso.
+                  Si necesitas cambiar tu correo electrónico, solicítalo a un administrador.
                 </p>
               </div>
 

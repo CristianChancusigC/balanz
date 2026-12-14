@@ -431,3 +431,127 @@ def test_admin_delete_user_with_financial_history_returns_409(
     assert delete_res.status_code == 409
     assert "desactivarlo" in delete_res.json()["detail"].lower()
     assert db_session.get(Profile, debtor.id) is not None
+
+
+def test_admin_can_update_user_email_and_reject_duplicate(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = _seed_user(db_session, role=UserRole.ADMIN)
+    member = _seed_user(db_session, role=UserRole.MEMBER)
+    other = _seed_user(db_session, role=UserRole.MEMBER)
+    _login_as(client, admin.username)
+
+    # Duplicate email -> 409
+    dup = client.patch(f"/api/admin/users/{member.id}", json={"email": other.email.upper()})
+    assert dup.status_code == 409
+
+    # Invalid email -> 422
+    bad = client.patch(f"/api/admin/users/{member.id}", json={"email": "correo-invalido"})
+    assert bad.status_code == 422
+
+    # Valid email update normalizes and allows login with new email
+    new_email = f"nuevo_{uuid4().hex[:8]}@example.com"
+    ok = client.patch(f"/api/admin/users/{member.id}", json={"email": f"  {new_email.upper()}  "})
+    assert ok.status_code == 200
+    assert ok.json()["email"] == new_email
+
+    _login_as(client, new_email)
+    assert client.get("/api/auth/me").status_code == 200
+
+
+def test_manager_role_permissions_and_admin_protection(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = _seed_user(db_session, role=UserRole.ADMIN)
+    manager = _seed_user(db_session, role=UserRole.MANAGER)
+    other_manager = _seed_user(db_session, role=UserRole.MANAGER)
+    member = _seed_user(db_session, role=UserRole.MEMBER)
+
+    # Admin creates a guest so we can verify manager can list and link guests
+    _login_as(client, admin.username)
+    guest_res = client.post("/api/guests", json={"display_name": "Invitado Gestor"})
+    assert guest_res.status_code == 201
+    guest_id = guest_res.json()["id"]
+
+    # Login as manager
+    _login_as(client, manager.username)
+
+    # Manager CAN view user list
+    assert client.get("/api/admin/users").status_code == 200
+
+    # Manager CAN create a member
+    suffix = uuid4().hex[:8]
+    create_member = client.post(
+        "/api/admin/users",
+        json={
+            "email": f"created_by_mgr_{suffix}@example.com",
+            "username": f"mgr_member_{suffix}",
+            "display_name": "Nuevo Miembro",
+            "password": "Password123!",
+            "role": "member",
+        },
+    )
+    assert create_member.status_code == 201
+    created_member_id = create_member.json()["id"]
+
+    # Manager CANNOT create admin or manager -> 403
+    for elevated_role in ("admin", "manager"):
+        blocked = client.post(
+            "/api/admin/users",
+            json={
+                "email": f"elev_{elevated_role}_{suffix}@example.com",
+                "username": f"elev_{elevated_role}_{suffix}",
+                "display_name": "Elevado",
+                "password": "Password123!",
+                "role": elevated_role,
+            },
+        )
+        assert blocked.status_code == 403
+
+    # Manager CANNOT edit users, change roles, deactivate, or delete -> 403
+    assert client.patch(f"/api/admin/users/{member.id}", json={"display_name": "X"}).status_code == 403
+    assert client.patch(f"/api/admin/users/{member.id}", json={"role": "manager"}).status_code == 403
+    assert client.patch(f"/api/admin/users/{admin.id}", json={"is_active": False}).status_code == 403
+    assert client.delete(f"/api/admin/users/{member.id}").status_code == 403
+    assert client.delete(f"/api/admin/users/{admin.id}").status_code == 403
+
+    # Manager CAN reset password of a member
+    reset_member = client.post(
+        f"/api/admin/users/{member.id}/reset-password",
+        json={"new_password": "NewMemberPass123!"},
+    )
+    assert reset_member.status_code == 200
+
+    # Manager CANNOT reset password of admin or another manager -> 403
+    assert (
+        client.post(
+            f"/api/admin/users/{admin.id}/reset-password",
+            json={"new_password": "HackAdminPass123!"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/admin/users/{other_manager.id}/reset-password",
+            json={"new_password": "HackManagerPass123!"},
+        ).status_code
+        == 403
+    )
+
+    # Manager CAN list all guests and link a guest to a member, but NOT to an admin
+    guests_list = client.get("/api/guests")
+    assert guests_list.status_code == 200
+    assert any(item["id"] == guest_id for item in guests_list.json()["items"])
+
+    assert (
+        client.post(f"/api/admin/guests/{guest_id}/link", json={"user_id": str(admin.id)}).status_code
+        == 403
+    )
+    link_ok = client.post(
+        f"/api/admin/guests/{guest_id}/link",
+        json={"user_id": created_member_id},
+    )
+    assert link_ok.status_code == 200
+    assert link_ok.json()["linked_user_id"] == created_member_id
