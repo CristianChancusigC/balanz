@@ -34,6 +34,10 @@ class UserHasHistoryError(Exception):
     pass
 
 
+class RolePermissionForbiddenError(Exception):
+    pass
+
+
 def list_users(
     db: Session,
     *,
@@ -131,6 +135,19 @@ def create_user(
     return user
 
 
+def _apply_email_change(db: Session, *, user: Profile, email: str) -> bool:
+    normalized_email = normalize_identifier(email)
+    if normalized_email == user.email:
+        return False
+    conflict = db.execute(
+        select(Profile.id).where(Profile.email == normalized_email, Profile.id != user.id)
+    ).scalar_one_or_none()
+    if conflict is not None:
+        raise UserAlreadyExistsError("correo electrónico")
+    user.email = normalized_email
+    return True
+
+
 def _apply_username_change(db: Session, *, user: Profile, username: str) -> bool:
     normalized_username = normalize_identifier(username)
     if normalized_username == user.username:
@@ -179,6 +196,7 @@ def update_user(
     *,
     target_user_id: UUID,
     actor_user_id: UUID,
+    email: str | None = None,
     display_name: str | None = None,
     username: str | None = None,
     role: UserRole | None = None,
@@ -196,6 +214,9 @@ def update_user(
 
     changed = False
     should_revoke_sessions = False
+
+    if email is not None and _apply_email_change(db, user=user, email=email):
+        changed = True
 
     if display_name is not None:
         user.display_name = display_name.strip()
@@ -222,7 +243,7 @@ def update_user(
             db.commit()
         except IntegrityError as exc:
             db.rollback()
-            raise UserAlreadyExistsError("nombre de usuario") from exc
+            raise UserAlreadyExistsError("correo electrónico o nombre de usuario") from exc
         db.refresh(user)
 
     return user
@@ -268,8 +289,8 @@ def delete_user(
 
     if _user_has_financial_history(db, user_id=user.id):
         raise UserHasHistoryError(
-            "Este usuario tiene movimientos o registros asociados y no se puede eliminar. "
-            "Puedes desactivarlo para revocar su acceso conservando el historial."
+            "No se puede eliminar porque este usuario ya tiene registros asociados. "
+            "Puedes desactivarlo en su lugar."
         )
 
     db.execute(delete(UserSession).where(UserSession.user_id == user.id))
@@ -283,10 +304,20 @@ def reset_user_password(
     *,
     target_user_id: UUID,
     new_password: str,
+    actor: Profile | None = None,
 ) -> Profile:
     user = get_user_by_id(db, user_id=target_user_id)
     if user is None:
         raise UserNotFoundError
+
+    if (
+        actor is not None
+        and actor.role == UserRole.MANAGER.value
+        and user.role != UserRole.MEMBER.value
+    ):
+        raise RolePermissionForbiddenError(
+            "Un gestor solo puede restablecer contraseñas de cuentas miembro"
+        )
 
     user.password_hash = hash_password(new_password)
     user.updated_at = datetime.now(UTC)

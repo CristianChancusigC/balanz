@@ -34,6 +34,10 @@ class GuestProfileExpenseConflictError(Exception):
     pass
 
 
+class TargetProfileRoleForbiddenError(Exception):
+    pass
+
+
 def list_visible_guests(
     db: Session,
     *,
@@ -46,7 +50,7 @@ def list_visible_guests(
         .options(joinedload(Guest.linked_user))
         .order_by(Guest.created_at.desc())
     )
-    if current_user.role != UserRole.ADMIN.value:
+    if current_user.role not in (UserRole.ADMIN.value, UserRole.MANAGER.value):
         stmt = stmt.where(Guest.created_by == current_user.id)
 
     if linked is True:
@@ -71,7 +75,13 @@ def create_guest(db: Session, *, current_user: Profile, display_name: str) -> Gu
     return guest
 
 
-def link_guest_to_user(db: Session, *, guest_id: UUID, user_id: UUID) -> Guest:
+def link_guest_to_user(
+    db: Session,
+    *,
+    guest_id: UUID,
+    user_id: UUID,
+    actor: Profile | None = None,
+) -> Guest:
     guest = db.execute(
         select(Guest).options(joinedload(Guest.linked_user)).where(Guest.id == guest_id)
     ).scalar_one_or_none()
@@ -87,6 +97,13 @@ def link_guest_to_user(db: Session, *, guest_id: UUID, user_id: UUID) -> Guest:
 
     if not profile.is_active:
         raise TargetProfileInactiveError
+
+    if (
+        actor is not None
+        and actor.role == UserRole.MANAGER.value
+        and profile.role == UserRole.ADMIN.value
+    ):
+        raise TargetProfileRoleForbiddenError
 
     existing_link = db.execute(
         select(Guest).where(Guest.linked_user_id == profile.id)

@@ -6,9 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.csrf import verify_same_origin
 from app.db.session import get_db
-from app.modules.auth.dependencies import get_current_user, require_admin
+from app.modules.auth.dependencies import (
+    get_current_user,
+    require_admin,
+    require_manager_or_admin,
+)
 from app.modules.auth.schemas import MessageResponse
-from app.modules.users.models import Profile
+from app.modules.users.models import Profile, UserRole
 from app.modules.users.schemas import (
     AdminCreateUserRequest,
     AdminResetPasswordRequest,
@@ -19,6 +23,7 @@ from app.modules.users.schemas import (
     UserPublicResponse,
 )
 from app.modules.users.service import (
+    RolePermissionForbiddenError,
     SelfModificationForbiddenError,
     UserAlreadyExistsError,
     UserHasHistoryError,
@@ -54,7 +59,7 @@ def get_user_directory(
 router = APIRouter(
     prefix="/api/admin/users",
     tags=["admin-users"],
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_manager_or_admin)],
 )
 
 
@@ -79,8 +84,14 @@ def admin_list_users(
 )
 def admin_create_user(
     payload: AdminCreateUserRequest,
+    current_actor: Annotated[Profile, Depends(require_manager_or_admin)],
     db: Annotated[Session, Depends(get_db)],
 ) -> Profile:
+    if current_actor.role == UserRole.MANAGER.value and payload.role != UserRole.MEMBER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un gestor solo puede crear cuentas con rol miembro",
+        )
     try:
         return create_user(
             db,
@@ -113,6 +124,7 @@ def admin_update_user(
             db,
             target_user_id=user_id,
             actor_user_id=current_admin.id,
+            email=payload.email,
             display_name=payload.display_name,
             username=payload.username,
             role=payload.role,
@@ -172,6 +184,7 @@ def admin_delete_user(
 def admin_reset_password(
     user_id: UUID,
     payload: AdminResetPasswordRequest,
+    current_actor: Annotated[Profile, Depends(require_manager_or_admin)],
     db: Annotated[Session, Depends(get_db)],
 ) -> MessageResponse:
     try:
@@ -179,11 +192,17 @@ def admin_reset_password(
             db,
             target_user_id=user_id,
             new_password=payload.new_password,
+            actor=current_actor,
         )
     except UserNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Usuario no encontrado",
+        ) from exc
+    except RolePermissionForbiddenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
         ) from exc
 
     return MessageResponse(detail="Contraseña restablecida y sesiones anteriores revocadas")
