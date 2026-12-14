@@ -1,0 +1,23 @@
+{
+  "name": "Balanz",
+  "short_name": "Balanz",
+  "description": "Las cuentas claras, sin complicaciones.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#093327",
+  "theme_color": "#093327",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

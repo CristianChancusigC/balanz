@@ -12,12 +12,11 @@ import { AuthService } from '../../core/services/auth.service';
     <main class="min-h-dvh flex flex-col items-center justify-center bg-stone-50 px-4 py-8">
       <section class="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
         <header class="mb-6 text-center">
-          <div
-            class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-lg font-bold text-white shadow-sm"
-            aria-hidden="true"
-          >
-            B
-          </div>
+          <img
+            src="logo.svg"
+            alt="Balanz"
+            class="mx-auto h-14 w-14 rounded-2xl shadow-sm"
+          />
           <h1 class="mt-4 text-2xl font-bold tracking-tight text-stone-900">Balanz</h1>
           <p class="mt-1 text-sm text-stone-600">Las cuentas claras, sin complicaciones.</p>
         </header>
