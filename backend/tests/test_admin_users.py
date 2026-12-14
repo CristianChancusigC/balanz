@@ -13,6 +13,7 @@ from app.db.session import engine, get_db
 from app.main import create_app
 from app.modules.auth.models import UserSession
 from app.modules.auth.rate_limit import login_rate_limiter
+from app.modules.recurring.models import RecurringTemplate
 from app.modules.users.models import Profile, UserRole
 
 
@@ -323,3 +324,110 @@ def test_cli_create_admin_is_idempotent(client: TestClient, db_session: Session)
     # First password still works
     _login_as(client, username, "SuperAdminPassword1!")
     assert client.get("/api/admin/users").status_code == 200
+
+
+def test_admin_update_username_and_reject_duplicate(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = _seed_user(db_session, role=UserRole.ADMIN)
+    member = _seed_user(db_session, role=UserRole.MEMBER)
+    other = _seed_user(db_session, role=UserRole.MEMBER)
+    _login_as(client, admin.username)
+
+    # Conflict with another user's username -> 409
+    conflict = client.patch(
+        f"/api/admin/users/{member.id}",
+        json={"username": other.username.upper()},
+    )
+    assert conflict.status_code == 409
+
+    # Valid update normalizes username
+    new_username = f"editado_{uuid4().hex[:8]}"
+    ok = client.patch(
+        f"/api/admin/users/{member.id}",
+        json={"display_name": "Miembro Editado", "username": f" {new_username.upper()} "},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["display_name"] == "Miembro Editado"
+    assert ok.json()["username"] == new_username
+
+
+def test_admin_delete_user_without_history_and_block_self_or_member(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = _seed_user(db_session, role=UserRole.ADMIN)
+    unused_member = _seed_user(db_session, role=UserRole.MEMBER)
+
+    # Member creates a session and a private recurring template (no shared/financial history)
+    _login_as(client, unused_member.username)
+    db_session.add(
+        RecurringTemplate(
+            created_by=unused_member.id,
+            title="Café semanal",
+            description="Plantilla privada",
+            expense_type="individual",
+            currency="USD",
+            frequency="weekly",
+            is_active=True,
+            template_data={"amount": "3.50"},
+        )
+    )
+    db_session.commit()
+
+    # Member cannot call delete -> 403
+    assert client.delete(f"/api/admin/users/{admin.id}").status_code == 403
+
+    # Admin cannot delete themselves -> 400
+    _login_as(client, admin.username)
+    assert client.delete(f"/api/admin/users/{admin.id}").status_code == 400
+
+    # Non-existent user -> 404
+    assert client.delete(f"/api/admin/users/{uuid4()}").status_code == 404
+
+    # Unused member can be deleted permanently -> 204
+    delete_res = client.delete(f"/api/admin/users/{unused_member.id}")
+    assert delete_res.status_code == 204
+
+    assert db_session.get(Profile, unused_member.id) is None
+    assert (
+        db_session.execute(
+            select(UserSession).where(UserSession.user_id == unused_member.id)
+        ).first()
+        is None
+    )
+    assert (
+        db_session.execute(
+            select(RecurringTemplate).where(RecurringTemplate.created_by == unused_member.id)
+        ).first()
+        is None
+    )
+
+
+def test_admin_delete_user_with_financial_history_returns_409(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    admin = _seed_user(db_session, role=UserRole.ADMIN)
+    debtor = _seed_user(db_session, role=UserRole.MEMBER)
+
+    _login_as(client, admin.username)
+    expense_res = client.post(
+        "/api/expenses/individual",
+        json={
+            "title": "Almuerzo oficina",
+            "amount": "12.00",
+            "currency": "USD",
+            "expense_date": "2026-12-14",
+            "counterparty_type": "user",
+            "counterparty_id": str(debtor.id),
+            "payer": "me",
+        },
+    )
+    assert expense_res.status_code == 201
+
+    delete_res = client.delete(f"/api/admin/users/{debtor.id}")
+    assert delete_res.status_code == 409
+    assert "desactivarlo" in delete_res.json()["detail"].lower()
+    assert db_session.get(Profile, debtor.id) is not None

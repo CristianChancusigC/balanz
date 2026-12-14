@@ -34,6 +34,10 @@ export class AdminUsersService {
     return this.http.patch<UserProfile>(`/api/admin/users/${userId}`, payload);
   }
 
+  deleteUser(userId: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/users/${userId}`);
+  }
+
   resetPassword(userId: string, payload: AdminResetPasswordPayload): Observable<MessageResponse> {
     return this.http.post<MessageResponse>(`/api/admin/users/${userId}/reset-password`, payload);
   }

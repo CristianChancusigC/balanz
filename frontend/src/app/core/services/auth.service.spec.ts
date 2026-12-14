@@ -78,4 +78,30 @@ describe('AuthService', () => {
     expect(service.user()).toBeNull();
     expect(service.isAuthenticated()).toBe(false);
   });
+
+  it('updates own profile via PATCH /api/auth/me and syncs signal', () => {
+    service.login({ identifier: 'admin', password: 'Password123!' }).subscribe();
+    httpMock.expectOne('/api/auth/login').flush(MOCK_ADMIN);
+
+    const updated: UserProfile = {
+      ...MOCK_ADMIN,
+      display_name: 'Cristian Nuevo',
+      username: 'cristian.nuevo',
+    };
+
+    service
+      .updateProfile({ display_name: 'Cristian Nuevo', username: 'cristian.nuevo' })
+      .subscribe();
+
+    const patchReq = httpMock.expectOne('/api/auth/me');
+    expect(patchReq.request.method).toBe('PATCH');
+    expect(patchReq.request.body).toEqual({
+      display_name: 'Cristian Nuevo',
+      username: 'cristian.nuevo',
+    });
+    patchReq.flush(updated);
+
+    expect(service.user()?.display_name).toBe('Cristian Nuevo');
+    expect(service.user()?.username).toBe('cristian.nuevo');
+  });
 });

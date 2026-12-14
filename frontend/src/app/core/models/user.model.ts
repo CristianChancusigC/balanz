@@ -20,6 +20,11 @@ export interface ChangePasswordPayload {
   new_password: string;
 }
 
+export interface UpdateOwnProfilePayload {
+  display_name?: string;
+  username?: string;
+}
+
 export interface MessageResponse {
   detail: string;
 }
@@ -39,6 +44,7 @@ export interface AdminCreateUserPayload {
 
 export interface AdminUpdateUserPayload {
   display_name?: string;
+  username?: string;
   role?: UserRole;
   is_active?: boolean;
 }

@@ -78,6 +78,22 @@ Devuelve el perfil del usuario autenticado. Requiere sesión válida, no revocad
 - **200 OK:** `UserPublicResponse`.
 - **401 Unauthorized:** sin cookie o sesión inválida/expirada/revocada.
 
+### `PATCH /api/auth/me`
+Actualiza el `display_name` y/o el `@username` del usuario autenticado. El `email` de registro no se modifica desde este endpoint. Protegido contra CSRF same-origin.
+
+- **Body (todos los campos opcionales):**
+  ```json
+  {
+    "display_name": "Cristian Chancusig",
+    "username": "cristian.c"
+  }
+  ```
+- **200 OK:** `UserPublicResponse`.
+- **401 Unauthorized:** sin sesión válida.
+- **403 Forbidden:** rechazo por política de origen (CSRF).
+- **409 Conflict:** el nombre de usuario ya está en uso por otra cuenta.
+- **422 Unprocessable Entity:** formato de `username` o `display_name` inválido.
+
 ### `POST /api/auth/change-password`
 Actualiza la contraseña del usuario autenticado (Argon2id) y revoca todas sus demás sesiones activas en la misma transacción.
 
@@ -133,12 +149,13 @@ Crea una nueva cuenta administrada.
 - **422 Unprocessable Entity:** formato de email/username o longitud de contraseña inválidos.
 
 ### `PATCH /api/admin/users/{user_id}`
-Actualiza `display_name`, `role` o `is_active`. Al pasar `is_active` a `false`, revoca inmediatamente todas las sesiones activas de ese usuario en la misma transacción.
+Actualiza `display_name`, `username`, `role` o `is_active`. Al pasar `is_active` a `false`, revoca inmediatamente todas las sesiones activas de ese usuario en la misma transacción.
 
 - **Body (todos los campos opcionales):**
   ```json
   {
     "display_name": "Nuevo Nombre",
+    "username": "nuevo.usuario",
     "role": "member",
     "is_active": false
   }
@@ -146,6 +163,15 @@ Actualiza `display_name`, `role` o `is_active`. Al pasar `is_active` a `false`, 
 - **200 OK:** `UserPublicResponse`.
 - **400 Bad Request:** intento del administrador de cambiar su propio rol o desactivar su propia cuenta.
 - **404 Not Found:** usuario inexistente.
+- **409 Conflict:** el nuevo `username` ya está en uso por otra cuenta.
+
+### `DELETE /api/admin/users/{user_id}`
+Elimina permanentemente una cuenta **solo cuando no posee historial financiero o compartido** (gastos, participaciones, pagos, invitados ni cuadres bilaterales). Limpia sus sesiones y plantillas recurrentes privadas en la misma transacción.
+
+- **204 No Content:** cuenta eliminada permanentemente.
+- **400 Bad Request:** intento del administrador de eliminar su propia cuenta.
+- **404 Not Found:** usuario inexistente.
+- **409 Conflict:** la cuenta tiene historial financiero o compartido; debe desactivarse en su lugar.
 
 ### `POST /api/admin/users/{user_id}/reset-password`
 Restablece la contraseña de un usuario y revoca inmediatamente todas sus sesiones activas.
