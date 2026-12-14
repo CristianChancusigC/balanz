@@ -1,59 +1,60 @@
-# BalanzFrontend
+# Balanz — Frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.2.31.
+Interfaz web *mobile-first* de **Balanz**, construida con **Angular 21** (componentes *standalone* y **Signals**), **Tailwind CSS v4** y pruebas unitarias con **Vitest**.
 
-## Development server
+---
 
-To start a local development server, run:
+## Estructura principal
 
-```bash
-ng serve
+```text
+frontend/
+├── public/                 # Logo oficial de Balanz, favicons, iconos móviles y manifest.webmanifest
+├── proxy.conf.json         # Proxy local de /api/* hacia http://127.0.0.1:8000
+└── src/
+    ├── styles.css          # Variables CSS globales de paleta (modo claro y modo oscuro)
+    └── app/
+        ├── core/           # Modelos, servicios HTTP, guards de ruta, tema y privacidad
+        ├── shared/         # Layout responsive (sidebar + barra móvil + menú "Más"), pipes y directivas
+        └── features/
+            ├── auth/       # Inicio de sesión
+            ├── dashboard/  # Resumen de saldos, balance por persona y deudas abiertas
+            ├── expenses/   # Registro de gastos individuales/grupales y detalle de salidas
+            ├── debts/      # Detalle de deuda, registro y confirmación/rechazo de abonos
+            ├── history/    # Historial paginado de movimientos con filtros
+            ├── stats/      # Estadísticas personales mensuales (pagado vs. consumo real)
+            ├── offsets/    # Cuadre bilateral de cuentas con vista previa FIFO
+            ├── recurring/  # Plantillas de gastos recurrentes
+            ├── calculator/ # Calculadora privada local (sin persistencia remota)
+            ├── profile/    # Datos de cuenta, tema claro/oscuro, privacidad y cambio de contraseña
+            └── admin/      # Gestión de cuentas (Admin/Gestor) y vinculación de invitados
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+---
 
-## Code scaffolding
+## Personalización visual y privacidad
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+- **Temas claro y oscuro:** toda la paleta de colores se controla mediante variables CSS globales en `src/styles.css` (`:root` y `[data-theme="dark"]`) gestionadas por `ThemeService`. Para ajustar los colores de la aplicación basta con editar esas variables.
+- **Modo privacidad de saldos:** `PrivacyService` permite ocultar los totales de cuánto debes y cuánto te deben como `USD ****.**` desde el dashboard o el perfil, manteniendo visibles los movimientos individuales.
+- **Identidad de marca:** los iconos del navegador, accesos móviles (`apple-touch-icon`, `icon-192`, `icon-512`), `logo.svg` y `manifest.webmanifest` viven en `public/`.
 
-```bash
-ng generate component component-name
+---
+
+## Comandos principales
+
+Ejecutar desde la carpeta `frontend/`:
+
+```powershell
+# Instalar dependencias
+npm install
+
+# Servidor de desarrollo en http://localhost:4200 (con proxy /api -> http://127.0.0.1:8000)
+npm start
+
+# Compilar bundle de producción (salida en dist/balanz-frontend/browser)
+npm run build
+
+# Ejecutar suite de pruebas unitarias (Vitest)
+npm test -- --watch=false
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+> El frontend consume la API usando rutas relativas (`/api/*`) y cookies `HttpOnly` *same-origin*, sin almacenar tokens en `localStorage` ni `sessionStorage`.
