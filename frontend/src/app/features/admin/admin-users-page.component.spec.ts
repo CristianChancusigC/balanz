@@ -102,28 +102,50 @@ describe('AdminUsersPageComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('Cuenta @karen.new actualizada');
   });
 
-  it('deletes an unused user and displays 409 detail when user has history', () => {
+  it('opens 3-dot submenu and confirmation modal before deleting a user', () => {
     const fixture = TestBed.createComponent(AdminUsersPageComponent);
     fixture.detectChanges();
     flushInitialLoads();
     fixture.detectChanges();
 
     const component = fixture.componentInstance as unknown as {
+      toggleUserMenu: (userId: string) => void;
+      openDeleteModal: (user: UserProfile) => void;
       onConfirmDelete: (user: UserProfile) => void;
     };
 
-    // Case 1: 409 Conflict (user has history)
+    // Opens 3-dot menu and exposes iconized submenu items
+    component.toggleUserMenu(MOCK_MEMBER.id);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Editar cuenta');
+    expect(fixture.nativeElement.textContent).toContain('Restablecer clave');
+    expect(fixture.nativeElement.textContent).toContain('Desactivar cuenta');
+    expect(fixture.nativeElement.textContent).toContain('Eliminar cuenta');
+
+    // Opens delete confirmation pop-up with important guidance
+    component.openDeleteModal(MOCK_MEMBER);
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('Eliminar cuenta permanentemente');
+    expect(dialog.textContent).toContain('Lo que debes saber');
+    expect(dialog.textContent).toContain('irreversible');
+
+    // Case 1: 409 Conflict shows error inside modal with option to deactivate instead
     component.onConfirmDelete(MOCK_MEMBER);
     const conflictReq = httpMock.expectOne(`/api/admin/users/${MOCK_MEMBER.id}`);
     expect(conflictReq.request.method).toBe('DELETE');
     conflictReq.flush(
-      { detail: 'Este usuario ya tiene historial financiero o compartido en Balanz y no puede eliminarse. Desactívalo en su lugar para preservar los registros.' },
+      {
+        detail:
+          'Este usuario tiene movimientos o registros asociados y no se puede eliminar. Puedes desactivarlo para revocar su acceso conservando el historial.',
+      },
       { status: 409, statusText: 'Conflict' },
     );
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Desactívalo en su lugar');
+    expect(fixture.nativeElement.textContent).toContain('Desactivar cuenta en su lugar');
 
-    // Case 2: 204 No Content (unused user)
+    // Case 2: 204 No Content deletes user and closes modal
     component.onConfirmDelete(MOCK_MEMBER);
     const okReq = httpMock.expectOne(`/api/admin/users/${MOCK_MEMBER.id}`);
     expect(okReq.request.method).toBe('DELETE');
@@ -133,6 +155,7 @@ describe('AdminUsersPageComponent', () => {
     httpMock.expectOne('/api/admin/users?is_active=true').flush({ items: [MOCK_ADMIN], total: 1 });
     fixture.detectChanges();
 
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Cuenta @karen eliminada permanentemente.');
   });
 });
