@@ -25,6 +25,8 @@ describe('AppShellComponent', () => {
               created_at: '2026-12-08T10:00:00Z',
             }),
             isAdmin: signal(true),
+            isManager: signal(false),
+            canManageUsers: signal(true),
             logout: () => of({ detail: 'Sesión cerrada' }),
           },
         },

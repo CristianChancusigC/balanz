@@ -113,12 +113,14 @@ Actualiza la contraseña del usuario autenticado (Argon2id) y revoca todas sus d
 
 ## Administración de usuarios (`/api/admin/users`)
 
-Todos los endpoints requieren sesión válida con `role = "admin"`.
+Jerarquía de roles: **`admin` > `manager` (Gestor) > `member` (Miembro)**.
 - Sin sesión → `401 Unauthorized`.
 - Sesión con `role = "member"` → `403 Forbidden`.
+- Sesión con `role = "manager"`: puede listar usuarios, crear cuentas `member`, restablecer contraseñas de `member` y listar/vincular invitados (no hacia cuentas `admin`). No puede editar cuentas, cambiar roles, desactivar, eliminar ni modificar cuentas `admin` o `manager`.
+- Sesión con `role = "admin"`: control total.
 
 ### `GET /api/admin/users`
-Lista cuentas registradas ordenadas por fecha de creación descendente.
+Lista cuentas registradas ordenadas por fecha de creación descendente (`admin` y `manager`).
 
 - **Query params opcionales:**
   - `is_active`: `true | false`
@@ -132,7 +134,7 @@ Lista cuentas registradas ordenadas por fecha de creación descendente.
   ```
 
 ### `POST /api/admin/users`
-Crea una nueva cuenta administrada.
+Crea una nueva cuenta administrada (`admin` puede asignar `member | manager | admin`; `manager` solo puede crear `member`).
 
 - **Body:**
   ```json
@@ -145,36 +147,40 @@ Crea una nueva cuenta administrada.
   }
   ```
 - **201 Created:** `UserPublicResponse`.
+- **403 Forbidden:** intento de un `manager` de asignar rol `manager` o `admin`.
 - **409 Conflict:** email o username ya existente.
 - **422 Unprocessable Entity:** formato de email/username o longitud de contraseña inválidos.
 
 ### `PATCH /api/admin/users/{user_id}`
-Actualiza `display_name`, `username`, `role` o `is_active`. Al pasar `is_active` a `false`, revoca inmediatamente todas las sesiones activas de ese usuario en la misma transacción.
+Solo **`admin`**. Actualiza `email`, `display_name`, `username`, `role` (`admin | manager | member`) o `is_active`. Al pasar `is_active` a `false`, revoca inmediatamente todas las sesiones activas de ese usuario en la misma transacción.
 
 - **Body (todos los campos opcionales):**
   ```json
   {
+    "email": "nuevo@correo.com",
     "display_name": "Nuevo Nombre",
     "username": "nuevo.usuario",
-    "role": "member",
+    "role": "manager",
     "is_active": false
   }
   ```
 - **200 OK:** `UserPublicResponse`.
 - **400 Bad Request:** intento del administrador de cambiar su propio rol o desactivar su propia cuenta.
+- **403 Forbidden:** si quien llama no es `admin`.
 - **404 Not Found:** usuario inexistente.
-- **409 Conflict:** el nuevo `username` ya está en uso por otra cuenta.
+- **409 Conflict:** el nuevo `email` o `username` ya está en uso por otra cuenta.
 
 ### `DELETE /api/admin/users/{user_id}`
-Elimina permanentemente una cuenta **solo cuando no posee historial financiero o compartido** (gastos, participaciones, pagos, invitados ni cuadres bilaterales). Limpia sus sesiones y plantillas recurrentes privadas en la misma transacción.
+Solo **`admin`**. Elimina permanentemente una cuenta **solo cuando no posee historial financiero o compartido** (gastos, participaciones, pagos, invitados ni cuadres bilaterales). Limpia sus sesiones y plantillas recurrentes privadas en la misma transacción.
 
 - **204 No Content:** cuenta eliminada permanentemente.
 - **400 Bad Request:** intento del administrador de eliminar su propia cuenta.
+- **403 Forbidden:** si quien llama no es `admin`.
 - **404 Not Found:** usuario inexistente.
-- **409 Conflict:** la cuenta tiene historial financiero o compartido; debe desactivarse en su lugar.
+- **409 Conflict:** la cuenta tiene registros asociados; debe desactivarse en su lugar.
 
 ### `POST /api/admin/users/{user_id}/reset-password`
-Restablece la contraseña de un usuario y revoca inmediatamente todas sus sesiones activas.
+Restablece la contraseña de un usuario y revoca inmediatamente todas sus sesiones activas (`admin` sobre cualquier cuenta; `manager` únicamente sobre cuentas `member`).
 
 - **Body:**
   ```json
@@ -183,6 +189,7 @@ Restablece la contraseña de un usuario y revoca inmediatamente todas sus sesion
   }
   ```
 - **200 OK:** `{"detail": "Contraseña restablecida y sesiones anteriores revocadas"}`.
+- **403 Forbidden:** intento de un `manager` de restablecer la clave de una cuenta `admin` o `manager`.
 - **404 Not Found:** usuario inexistente.
 - **422 Unprocessable Entity:** contraseña menor a 8 caracteres.
 

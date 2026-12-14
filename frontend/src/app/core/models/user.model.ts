@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'member';
+export type UserRole = 'admin' | 'manager' | 'member';
 
 export interface UserProfile {
   id: string;
@@ -43,6 +43,7 @@ export interface AdminCreateUserPayload {
 }
 
 export interface AdminUpdateUserPayload {
+  email?: string;
   display_name?: string;
   username?: string;
   role?: UserRole;

@@ -22,6 +22,11 @@ export class AuthService {
   readonly hydrated = this._hydrated.asReadonly();
   readonly isAuthenticated = computed(() => this._user() !== null);
   readonly isAdmin = computed(() => this._user()?.role === 'admin');
+  readonly isManager = computed(() => this._user()?.role === 'manager');
+  readonly canManageUsers = computed(() => {
+    const role = this._user()?.role;
+    return role === 'admin' || role === 'manager';
+  });
 
   ensureHydrated(): Observable<UserProfile | null> {
     if (this._hydrated()) {

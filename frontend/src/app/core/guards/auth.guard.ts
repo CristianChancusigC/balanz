@@ -31,7 +31,7 @@ export const adminGuard: CanActivateFn = () => {
       if (!user) {
         return router.createUrlTree(['/login']);
       }
-      if (user.role !== 'admin') {
+      if (user.role !== 'admin' && user.role !== 'manager') {
         return router.createUrlTree(['/dashboard']);
       }
       return true;

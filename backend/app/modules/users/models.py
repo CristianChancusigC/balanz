@@ -15,13 +15,14 @@ if TYPE_CHECKING:
 
 class UserRole(StrEnum):
     ADMIN = "admin"
+    MANAGER = "manager"
     MEMBER = "member"
 
 
 class Profile(Base):
     __tablename__ = "profiles"
     __table_args__ = (
-        CheckConstraint("role IN ('admin', 'member')", name="role_valid"),
+        CheckConstraint("role IN ('admin', 'manager', 'member')", name="role_valid"),
         CheckConstraint(
             "email = lower(btrim(email)) AND email <> ''",
             name="email_normalized",

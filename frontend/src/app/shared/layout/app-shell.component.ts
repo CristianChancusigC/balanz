@@ -104,7 +104,7 @@ import { AuthService } from '../../core/services/auth.service';
             Calculadora privada
           </a>
 
-          @if (authService.isAdmin()) {
+          @if (authService.canManageUsers()) {
             <a
               routerLink="/admin/users"
               routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
@@ -113,7 +113,7 @@ import { AuthService } from '../../core/services/auth.service';
               <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm6 10v-2a4 4 0 0 0-3-3.87m-1-12a4 4 0 0 1 0 7.75" />
               </svg>
-              Administración
+              {{ authService.isAdmin() ? 'Administración' : 'Gestión de usuarios' }}
             </a>
           }
 
@@ -163,13 +163,13 @@ import { AuthService } from '../../core/services/auth.service';
           </a>
 
           <div class="flex items-center gap-2">
-            @if (authService.isAdmin()) {
+            @if (authService.canManageUsers()) {
               <a
                 routerLink="/admin/users"
                 routerLinkActive="bg-emerald-800 text-white"
                 class="inline-flex min-h-8 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900"
               >
-                Admin
+                {{ authService.isAdmin() ? 'Admin' : 'Gestor' }}
               </a>
             } @else if (authService.user(); as user) {
               <span class="text-xs font-medium text-stone-500">&#64;{{ user.username }}</span>
@@ -287,7 +287,7 @@ import { AuthService } from '../../core/services/auth.service';
               </span>
             </a>
 
-            @if (authService.isAdmin()) {
+            @if (authService.canManageUsers()) {
               <a
                 routerLink="/admin/users"
                 routerLinkActive="border-emerald-300 bg-emerald-50"
@@ -300,7 +300,9 @@ import { AuthService } from '../../core/services/auth.service';
                   </svg>
                 </span>
                 <span class="min-w-0 flex-1">
-                  <span class="block text-sm font-semibold text-stone-900">Administración</span>
+                  <span class="block text-sm font-semibold text-stone-900">
+                    {{ authService.isAdmin() ? 'Administración' : 'Gestión de usuarios' }}
+                  </span>
                   <span class="block text-xs text-stone-500">Gestión de usuarios e invitados</span>
                 </span>
               </a>

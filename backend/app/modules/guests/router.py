@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.csrf import verify_same_origin
 from app.db.session import get_db
-from app.modules.auth.dependencies import get_current_user, require_admin
+from app.modules.auth.dependencies import get_current_user, require_manager_or_admin
 from app.modules.guests.models import Guest
 from app.modules.guests.schemas import (
     AdminLinkGuestRequest,
@@ -21,6 +21,7 @@ from app.modules.guests.service import (
     ProfileAlreadyLinkedError,
     TargetProfileInactiveError,
     TargetProfileNotFoundError,
+    TargetProfileRoleForbiddenError,
     create_guest,
     link_guest_to_user,
     list_visible_guests,
@@ -31,7 +32,7 @@ router = APIRouter(prefix="/api/guests", tags=["guests"])
 admin_router = APIRouter(
     prefix="/api/admin/guests",
     tags=["admin-guests"],
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_manager_or_admin)],
 )
 
 
@@ -86,10 +87,16 @@ def create_new_guest(
 def admin_link_guest(
     guest_id: UUID,
     payload: AdminLinkGuestRequest,
+    current_actor: Annotated[Profile, Depends(require_manager_or_admin)],
     db: Annotated[Session, Depends(get_db)],
 ) -> GuestResponse:
     try:
-        guest = link_guest_to_user(db, guest_id=guest_id, user_id=payload.user_id)
+        guest = link_guest_to_user(
+            db,
+            guest_id=guest_id,
+            user_id=payload.user_id,
+            actor=current_actor,
+        )
     except GuestNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -104,6 +111,11 @@ def admin_link_guest(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No se puede vincular con una cuenta inactiva",
+        ) from exc
+    except TargetProfileRoleForbiddenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un gestor no puede vincular invitados a una cuenta administrador",
         ) from exc
     except GuestAlreadyLinkedError as exc:
         raise HTTPException(

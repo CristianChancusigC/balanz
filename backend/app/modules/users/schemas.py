@@ -76,10 +76,21 @@ class AdminCreateUserRequest(BaseModel):
 
 
 class AdminUpdateUserRequest(BaseModel):
+    email: str | None = Field(default=None, min_length=3, max_length=255)
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     username: str | None = Field(default=None, min_length=3, max_length=32)
     role: UserRole | None = None
     is_active: bool | None = None
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = normalize_identifier(value)
+        if not EMAIL_REGEX.match(normalized):
+            raise ValueError("Correo electrónico inválido")
+        return normalized
 
     @field_validator("display_name")
     @classmethod
