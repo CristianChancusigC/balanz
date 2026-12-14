@@ -77,6 +77,7 @@ class AdminCreateUserRequest(BaseModel):
 
 class AdminUpdateUserRequest(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    username: str | None = Field(default=None, min_length=3, max_length=32)
     role: UserRole | None = None
     is_active: bool | None = None
 
@@ -89,6 +90,45 @@ class AdminUpdateUserRequest(BaseModel):
         if not cleaned:
             raise ValueError("El nombre visible no puede estar vacío")
         return cleaned
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = normalize_identifier(value)
+        if not USERNAME_REGEX.match(normalized):
+            raise ValueError(
+                "El usuario debe tener entre 3 y 32 caracteres (letras minúsculas, números, ., _ o -)"
+            )
+        return normalized
+
+
+class UpdateOwnProfileRequest(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    username: str | None = Field(default=None, min_length=3, max_length=32)
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("El nombre visible no puede estar vacío")
+        return cleaned
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = normalize_identifier(value)
+        if not USERNAME_REGEX.match(normalized):
+            raise ValueError(
+                "El usuario debe tener entre 3 y 32 caracteres (letras minúsculas, números, ., _ o -)"
+            )
+        return normalized
 
 
 class AdminResetPasswordRequest(BaseModel):

@@ -20,7 +20,8 @@ from app.modules.auth.service import (
     revoke_session_by_token,
 )
 from app.modules.users.models import Profile
-from app.modules.users.schemas import UserPublicResponse
+from app.modules.users.schemas import UpdateOwnProfileRequest, UserPublicResponse
+from app.modules.users.service import UserAlreadyExistsError, update_own_profile
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -114,6 +115,30 @@ def logout(
 @router.get("/me", response_model=UserPublicResponse)
 def get_me(current_user: Annotated[Profile, Depends(get_current_user)]) -> Profile:
     return current_user
+
+
+@router.patch(
+    "/me",
+    response_model=UserPublicResponse,
+    dependencies=[Depends(verify_same_origin)],
+)
+def update_me(
+    payload: UpdateOwnProfileRequest,
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Profile:
+    try:
+        return update_own_profile(
+            db,
+            user=current_user,
+            display_name=payload.display_name,
+            username=payload.username,
+        )
+    except UserAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post(

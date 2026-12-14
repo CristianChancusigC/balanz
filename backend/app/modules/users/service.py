@@ -1,12 +1,18 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password, normalize_identifier
+from app.modules.auth.models import UserSession
 from app.modules.auth.service import revoke_user_sessions
+from app.modules.expenses.models import Expense, ExpenseParticipant
+from app.modules.guests.models import Guest
+from app.modules.offsets.models import AccountOffset
+from app.modules.payments.models import Payment
+from app.modules.recurring.models import RecurringTemplate
 from app.modules.users.models import Profile, UserRole
 
 
@@ -21,6 +27,10 @@ class UserNotFoundError(Exception):
 
 
 class SelfModificationForbiddenError(Exception):
+    pass
+
+
+class UserHasHistoryError(Exception):
     pass
 
 
@@ -121,12 +131,56 @@ def create_user(
     return user
 
 
+def _apply_username_change(db: Session, *, user: Profile, username: str) -> bool:
+    normalized_username = normalize_identifier(username)
+    if normalized_username == user.username:
+        return False
+    conflict = db.execute(
+        select(Profile.id).where(Profile.username == normalized_username, Profile.id != user.id)
+    ).scalar_one_or_none()
+    if conflict is not None:
+        raise UserAlreadyExistsError("nombre de usuario")
+    user.username = normalized_username
+    return True
+
+
+def update_own_profile(
+    db: Session,
+    *,
+    user: Profile,
+    display_name: str | None = None,
+    username: str | None = None,
+) -> Profile:
+    changed = False
+
+    if display_name is not None:
+        cleaned = display_name.strip()
+        if cleaned != user.display_name:
+            user.display_name = cleaned
+            changed = True
+
+    if username is not None and _apply_username_change(db, user=user, username=username):
+        changed = True
+
+    if changed:
+        user.updated_at = datetime.now(UTC)
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise UserAlreadyExistsError("nombre de usuario") from exc
+        db.refresh(user)
+
+    return user
+
+
 def update_user(
     db: Session,
     *,
     target_user_id: UUID,
     actor_user_id: UUID,
     display_name: str | None = None,
+    username: str | None = None,
     role: UserRole | None = None,
     is_active: bool | None = None,
 ) -> Profile:
@@ -147,6 +201,9 @@ def update_user(
         user.display_name = display_name.strip()
         changed = True
 
+    if username is not None and _apply_username_change(db, user=user, username=username):
+        changed = True
+
     if role is not None and role.value != user.role:
         user.role = role.value
         changed = True
@@ -161,10 +218,64 @@ def update_user(
         user.updated_at = datetime.now(UTC)
         if should_revoke_sessions:
             revoke_user_sessions(db, user_id=user.id, commit=False)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise UserAlreadyExistsError("nombre de usuario") from exc
         db.refresh(user)
 
     return user
+
+
+def _user_has_financial_history(db: Session, *, user_id: UUID) -> bool:
+    checks = (
+        select(Expense.id)
+        .where(or_(Expense.created_by == user_id, Expense.cancelled_by == user_id))
+        .limit(1),
+        select(ExpenseParticipant.id).where(ExpenseParticipant.user_id == user_id).limit(1),
+        select(Payment.id)
+        .where(or_(Payment.submitted_by == user_id, Payment.confirmed_by == user_id))
+        .limit(1),
+        select(Guest.id)
+        .where(or_(Guest.created_by == user_id, Guest.linked_user_id == user_id))
+        .limit(1),
+        select(AccountOffset.id)
+        .where(
+            or_(
+                AccountOffset.proposer_user_id == user_id,
+                AccountOffset.counterparty_user_id == user_id,
+                AccountOffset.resolved_by == user_id,
+            )
+        )
+        .limit(1),
+    )
+    return any(db.execute(stmt).scalar_one_or_none() is not None for stmt in checks)
+
+
+def delete_user(
+    db: Session,
+    *,
+    target_user_id: UUID,
+    actor_user_id: UUID,
+) -> None:
+    user = get_user_by_id(db, user_id=target_user_id)
+    if user is None:
+        raise UserNotFoundError
+
+    if user.id == actor_user_id:
+        raise SelfModificationForbiddenError("No puedes eliminar tu propia cuenta")
+
+    if _user_has_financial_history(db, user_id=user.id):
+        raise UserHasHistoryError(
+            "Este usuario tiene movimientos o registros asociados y no se puede eliminar. "
+            "Puedes desactivarlo para revocar su acceso conservando el historial."
+        )
+
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    db.execute(delete(RecurringTemplate).where(RecurringTemplate.created_by == user.id))
+    db.delete(user)
+    db.commit()
 
 
 def reset_user_password(

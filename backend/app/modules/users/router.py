@@ -21,8 +21,10 @@ from app.modules.users.schemas import (
 from app.modules.users.service import (
     SelfModificationForbiddenError,
     UserAlreadyExistsError,
+    UserHasHistoryError,
     UserNotFoundError,
     create_user,
+    delete_user,
     list_directory_users,
     list_users,
     reset_user_password,
@@ -112,6 +114,7 @@ def admin_update_user(
             target_user_id=user_id,
             actor_user_id=current_admin.id,
             display_name=payload.display_name,
+            username=payload.username,
             role=payload.role,
             is_active=payload.is_active,
         )
@@ -123,6 +126,40 @@ def admin_update_user(
     except SelfModificationForbiddenError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except UserAlreadyExistsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_same_origin)],
+)
+def admin_delete_user(
+    user_id: UUID,
+    current_admin: Annotated[Profile, Depends(require_admin)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    try:
+        delete_user(db, target_user_id=user_id, actor_user_id=current_admin.id)
+    except UserNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Usuario no encontrado",
+        ) from exc
+    except SelfModificationForbiddenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except UserHasHistoryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
 
