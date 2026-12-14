@@ -13,6 +13,9 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
 @Component({
   selector: 'app-admin-users-page',
   imports: [ReactiveFormsModule],
+  host: {
+    '(document:keydown.escape)': 'onEscapeKey()',
+  },
   template: `
     <div class="space-y-6">
       <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -212,8 +215,8 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
           <div class="space-y-3">
             @for (user of users(); track user.id) {
               <article class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
-                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="min-w-0">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <h3 class="truncate text-base font-semibold text-stone-900">{{ user.display_name }}</h3>
                       <span
@@ -238,81 +241,107 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
                     <p class="mt-1 truncate text-sm text-stone-600">&#64;{{ user.username }} · {{ user.email }}</p>
                   </div>
 
-                  <div class="flex flex-wrap gap-2">
+                  <div class="relative shrink-0">
                     <button
                       type="button"
-                      (click)="openEditUser(user)"
-                      class="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 cursor-pointer"
+                      (click)="toggleUserMenu(user.id)"
+                      [attr.aria-label]="'Acciones para ' + user.display_name"
+                      aria-haspopup="menu"
+                      [attr.aria-expanded]="openMenuUserId() === user.id"
+                      class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-600 transition hover:bg-stone-50 hover:text-stone-900 cursor-pointer"
+                      [class.border-emerald-700]="openMenuUserId() === user.id"
+                      [class.bg-stone-50]="openMenuUserId() === user.id"
+                      [class.text-stone-900]="openMenuUserId() === user.id"
                     >
-                      {{ editTargetId() === user.id ? 'Cerrar edición' : 'Editar' }}
+                      <svg class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <circle cx="12" cy="5" r="1.75" />
+                        <circle cx="12" cy="12" r="1.75" />
+                        <circle cx="12" cy="19" r="1.75" />
+                      </svg>
                     </button>
 
-                    @if (user.id !== authService.user()?.id) {
-                      @if (confirmDeactivateId() === user.id) {
-                        <button
-                          type="button"
-                          (click)="toggleActive(user)"
-                          class="min-h-10 rounded-xl bg-amber-700 px-3 text-xs font-semibold text-white transition hover:bg-amber-800 cursor-pointer"
-                        >
-                          Confirmar desactivación
-                        </button>
-                        <button
-                          type="button"
-                          (click)="confirmDeactivateId.set(null)"
-                          class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                      } @else {
-                        <button
-                          type="button"
-                          (click)="user.is_active ? requestDeactivate(user.id) : toggleActive(user)"
-                          class="min-h-10 rounded-xl border px-3 text-xs font-semibold transition cursor-pointer"
-                          [class.border-amber-300]="user.is_active"
-                          [class.text-amber-800]="user.is_active"
-                          [class.hover:bg-amber-50]="user.is_active"
-                          [class.border-emerald-200]="!user.is_active"
-                          [class.text-emerald-800]="!user.is_active"
-                          [class.hover:bg-emerald-50]="!user.is_active"
-                        >
-                          {{ user.is_active ? 'Desactivar' : 'Reactivar' }}
-                        </button>
-                      }
+                    @if (openMenuUserId() === user.id) {
+                      <div
+                        class="fixed inset-0 z-20"
+                        (click)="closeUserMenu()"
+                        aria-hidden="true"
+                      ></div>
 
-                      @if (confirmDeleteId() === user.id) {
+                      <div
+                        role="menu"
+                        [attr.aria-label]="'Opciones de ' + user.display_name"
+                        class="absolute right-0 top-12 z-30 w-56 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl"
+                      >
                         <button
                           type="button"
-                          (click)="onConfirmDelete(user)"
-                          [disabled]="deleting()"
-                          class="min-h-10 rounded-xl bg-red-700 px-3 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                          role="menuitem"
+                          (click)="openEditUser(user)"
+                          class="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 cursor-pointer"
                         >
-                          {{ deleting() ? 'Eliminando…' : 'Confirmar eliminación' }}
+                          <svg class="h-4 w-4 shrink-0 text-stone-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 3.487a2.25 2.25 0 0 1 3.182 3.182L7.5 19.213l-4.25 1.063 1.063-4.25L16.862 3.487Z" />
+                          </svg>
+                          {{ editTargetId() === user.id ? 'Cerrar edición' : 'Editar cuenta' }}
                         </button>
+
                         <button
                           type="button"
-                          (click)="confirmDeleteId.set(null)"
-                          class="min-h-10 rounded-xl border border-stone-300 px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                          role="menuitem"
+                          (click)="openResetPassword(user.id)"
+                          class="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 cursor-pointer"
                         >
-                          Cancelar
+                          <svg class="h-4 w-4 shrink-0 text-stone-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="7.5" cy="15.5" r="4.5" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m10.8 12.2 8.7-8.7M16.5 6.5l2.5 2.5M14 9l2 2" />
+                          </svg>
+                          Restablecer clave
                         </button>
-                      } @else {
-                        <button
-                          type="button"
-                          (click)="requestDelete(user.id)"
-                          class="min-h-10 rounded-xl border border-red-200 px-3 text-xs font-semibold text-red-800 transition hover:bg-red-50 cursor-pointer"
-                        >
-                          Eliminar
-                        </button>
-                      }
+
+                        @if (user.id !== authService.user()?.id) {
+                          <div class="my-1 border-t border-stone-100"></div>
+
+                          @if (user.is_active) {
+                            <button
+                              type="button"
+                              role="menuitem"
+                              (click)="openDeactivateModal(user)"
+                              class="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-amber-800 transition hover:bg-amber-50 cursor-pointer"
+                            >
+                              <svg class="h-4 w-4 shrink-0 text-amber-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="9" />
+                                <path stroke-linecap="round" d="M10 9v6m4-6v6" />
+                              </svg>
+                              Desactivar cuenta
+                            </button>
+                          } @else {
+                            <button
+                              type="button"
+                              role="menuitem"
+                              (click)="reactivateUser(user)"
+                              class="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 cursor-pointer"
+                            >
+                              <svg class="h-4 w-4 shrink-0 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="9" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4" />
+                              </svg>
+                              Reactivar cuenta
+                            </button>
+                          }
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            (click)="openDeleteModal(user)"
+                            class="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-red-700 transition hover:bg-red-50 cursor-pointer"
+                          >
+                            <svg class="h-4 w-4 shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6m2 0v13.5A1.5 1.5 0 0 1 16.5 21h-9A1.5 1.5 0 0 1 6 19.5V6m4 4.5v6m4-6v6" />
+                            </svg>
+                            Eliminar cuenta
+                          </button>
+                        }
+                      </div>
                     }
-
-                    <button
-                      type="button"
-                      (click)="openResetPassword(user.id)"
-                      class="min-h-10 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 cursor-pointer"
-                    >
-                      Restablecer clave
-                    </button>
                   </div>
                 </div>
 
@@ -505,6 +534,203 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
           </div>
         }
       }
+
+      <!-- Modal de confirmación para eliminar cuenta -->
+      @if (deleteModalUser(); as target) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          (click)="closeDeleteModal()"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-user-modal-title"
+            (click)="$event.stopPropagation()"
+            class="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6m2 0v13.5A1.5 1.5 0 0 1 16.5 21h-9A1.5 1.5 0 0 1 6 19.5V6m4 4.5v6m4-6v6" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 id="delete-user-modal-title" class="text-base font-bold text-stone-900">
+                    Eliminar cuenta permanentemente
+                  </h2>
+                  <p class="text-xs text-stone-500">Revisa esta información antes de confirmar</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                (click)="closeDeleteModal()"
+                [disabled]="deleting()"
+                aria-label="Cerrar ventana"
+                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50 cursor-pointer"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5">
+              <p class="text-sm font-semibold text-stone-900">{{ target.display_name }}</p>
+              <p class="text-xs text-stone-600">&#64;{{ target.username }} · {{ target.email }}</p>
+            </div>
+
+            <div class="mt-4 space-y-2.5 text-xs text-stone-600">
+              <p class="font-semibold text-stone-800">Lo que debes saber:</p>
+              <ul class="space-y-2">
+                <li class="flex items-start gap-2">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-red-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+                  </svg>
+                  <span>
+                    Esta acción es <strong>irreversible</strong>: se eliminará la cuenta, sus sesiones activas y sus plantillas recurrentes privadas.
+                  </span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3 4 7v5c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V7l-8-4Z" />
+                  </svg>
+                  <span>
+                    Solo se puede eliminar si el usuario <strong>no tiene historial financiero ni compartido</strong> (gastos, deudas, pagos, invitados o cuadres).
+                  </span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <svg class="mt-0.5 h-4 w-4 shrink-0 text-amber-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="9" />
+                    <path stroke-linecap="round" d="M12 8h.01M12 12v4" />
+                  </svg>
+                  <span>
+                    Si ya participó en movimientos, Balanz bloqueará el borrado para proteger los registros; en ese caso te recomendamos <strong>desactivar</strong> la cuenta.
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            @if (deleteModalError(); as modalErr) {
+              <div
+                role="alert"
+                class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+              >
+                <p>{{ modalErr }}</p>
+                @if (target.is_active) {
+                  <button
+                    type="button"
+                    (click)="switchDeleteToDeactivate(target)"
+                    class="mt-2.5 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-700 px-3 text-xs font-semibold text-white transition hover:bg-amber-800 cursor-pointer"
+                  >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="9" />
+                      <path stroke-linecap="round" d="M10 9v6m4-6v6" />
+                    </svg>
+                    Desactivar cuenta en su lugar
+                  </button>
+                }
+              </div>
+            }
+
+            <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                (click)="closeDeleteModal()"
+                [disabled]="deleting()"
+                class="inline-flex min-h-10 items-center justify-center rounded-xl border border-stone-300 px-4 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 disabled:opacity-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                (click)="onConfirmDelete(target)"
+                [disabled]="deleting()"
+                class="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-red-700 px-4 text-xs font-semibold text-white transition hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6m2 0v13.5A1.5 1.5 0 0 1 16.5 21h-9A1.5 1.5 0 0 1 6 19.5V6" />
+                </svg>
+                {{ deleting() ? 'Eliminando…' : 'Sí, eliminar cuenta' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Modal de confirmación para desactivar cuenta -->
+      @if (deactivateModalUser(); as target) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          (click)="closeDeactivateModal()"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="deactivate-user-modal-title"
+            (click)="$event.stopPropagation()"
+            class="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl sm:p-6"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="9" />
+                    <path stroke-linecap="round" d="M10 9v6m4-6v6" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 id="deactivate-user-modal-title" class="text-base font-bold text-stone-900">
+                    Desactivar cuenta
+                  </h2>
+                  <p class="text-xs text-stone-500">Acceso pausado sin perder historial</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                (click)="closeDeactivateModal()"
+                [disabled]="updatingStatus()"
+                aria-label="Cerrar ventana"
+                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50 cursor-pointer"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5">
+              <p class="text-sm font-semibold text-stone-900">{{ target.display_name }}</p>
+              <p class="text-xs text-stone-600">&#64;{{ target.username }} · {{ target.email }}</p>
+            </div>
+
+            <p class="mt-4 text-xs leading-relaxed text-stone-600">
+              Al desactivar esta cuenta se cerrarán sus sesiones activas al instante y ya no aparecerá al crear nuevos gastos. Todo su historial financiero y deudas se conservarán intactos, y podrás reactivarla cuando quieras.
+            </p>
+
+            <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                (click)="closeDeactivateModal()"
+                [disabled]="updatingStatus()"
+                class="inline-flex min-h-10 items-center justify-center rounded-xl border border-stone-300 px-4 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 disabled:opacity-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                (click)="toggleActive(target)"
+                [disabled]="updatingStatus()"
+                class="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-amber-700 px-4 text-xs font-semibold text-white transition hover:bg-amber-800 disabled:opacity-50 cursor-pointer"
+              >
+                {{ updatingStatus() ? 'Desactivando…' : 'Sí, desactivar cuenta' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -522,15 +748,18 @@ export class AdminUsersPageComponent implements OnInit {
   protected readonly loadingGuests = signal(true);
   protected readonly creating = signal(false);
   protected readonly savingEdit = signal(false);
+  protected readonly updatingStatus = signal(false);
   protected readonly deleting = signal(false);
   protected readonly resetting = signal(false);
   protected readonly linking = signal(false);
   protected readonly showCreateForm = signal(false);
   protected readonly searchTerm = signal('');
   protected readonly statusFilter = signal<'all' | 'active' | 'inactive'>('all');
+  protected readonly openMenuUserId = signal<string | null>(null);
   protected readonly editTargetId = signal<string | null>(null);
-  protected readonly confirmDeactivateId = signal<string | null>(null);
-  protected readonly confirmDeleteId = signal<string | null>(null);
+  protected readonly deactivateModalUser = signal<UserProfile | null>(null);
+  protected readonly deleteModalUser = signal<UserProfile | null>(null);
+  protected readonly deleteModalError = signal<string | null>(null);
   protected readonly resetTargetId = signal<string | null>(null);
   protected readonly linkingGuestId = signal<string | null>(null);
   protected readonly selectedLinkUserId = signal('');
@@ -677,14 +906,75 @@ export class AdminUsersPageComponent implements OnInit {
     });
   }
 
+  protected toggleUserMenu(userId: string): void {
+    this.openMenuUserId.set(this.openMenuUserId() === userId ? null : userId);
+  }
+
+  protected closeUserMenu(): void {
+    this.openMenuUserId.set(null);
+  }
+
+  protected onEscapeKey(): void {
+    if (this.openMenuUserId()) {
+      this.openMenuUserId.set(null);
+    }
+    if (this.deleteModalUser() && !this.deleting()) {
+      this.closeDeleteModal();
+    }
+    if (this.deactivateModalUser() && !this.updatingStatus()) {
+      this.closeDeactivateModal();
+    }
+  }
+
+  protected openDeactivateModal(user: UserProfile): void {
+    this.openMenuUserId.set(null);
+    this.deactivateModalUser.set(user);
+    this.error.set(null);
+  }
+
+  protected closeDeactivateModal(): void {
+    if (this.updatingStatus()) {
+      return;
+    }
+    this.deactivateModalUser.set(null);
+  }
+
+  protected reactivateUser(user: UserProfile): void {
+    this.openMenuUserId.set(null);
+    this.toggleActive(user);
+  }
+
+  protected openDeleteModal(user: UserProfile): void {
+    this.openMenuUserId.set(null);
+    this.deleteModalError.set(null);
+    this.deleteModalUser.set(user);
+    this.error.set(null);
+  }
+
+  protected closeDeleteModal(): void {
+    if (this.deleting()) {
+      return;
+    }
+    this.deleteModalUser.set(null);
+    this.deleteModalError.set(null);
+  }
+
+  protected switchDeleteToDeactivate(user: UserProfile): void {
+    this.deleteModalUser.set(null);
+    this.deleteModalError.set(null);
+    this.deactivateModalUser.set(user);
+  }
+
   protected toggleActive(user: UserProfile): void {
     this.error.set(null);
     this.feedback.set(null);
+    this.updatingStatus.set(true);
     const nextState = !user.is_active;
 
     this.adminUsersService.updateUser(user.id, { is_active: nextState }).subscribe({
       next: (updated) => {
-        this.confirmDeactivateId.set(null);
+        this.updatingStatus.set(false);
+        this.deactivateModalUser.set(null);
         this.feedback.set(
           updated.is_active
             ? `Cuenta @${updated.username} reactivada.`
@@ -694,33 +984,21 @@ export class AdminUsersPageComponent implements OnInit {
         this.loadActiveUsersForLinking();
       },
       error: (err: unknown) => {
-        this.confirmDeactivateId.set(null);
+        this.updatingStatus.set(false);
+        this.deactivateModalUser.set(null);
         this.error.set(this.extractError(err, 'No se pudo actualizar el estado del usuario.'));
       },
     });
   }
 
-  protected requestDeactivate(userId: string): void {
-    this.confirmDeleteId.set(null);
-    this.confirmDeactivateId.set(userId);
-    this.error.set(null);
-  }
-
-  protected requestDelete(userId: string): void {
-    this.confirmDeactivateId.set(null);
-    this.confirmDeleteId.set(userId);
-    this.error.set(null);
-  }
-
   protected openEditUser(user: UserProfile): void {
+    this.openMenuUserId.set(null);
     if (this.editTargetId() === user.id) {
       this.editTargetId.set(null);
       return;
     }
     this.editTargetId.set(user.id);
     this.resetTargetId.set(null);
-    this.confirmDeactivateId.set(null);
-    this.confirmDeleteId.set(null);
     this.error.set(null);
     this.editForm.reset({
       display_name: user.display_name,
@@ -782,13 +1060,15 @@ export class AdminUsersPageComponent implements OnInit {
 
   protected onConfirmDelete(user: UserProfile): void {
     this.error.set(null);
+    this.deleteModalError.set(null);
     this.feedback.set(null);
     this.deleting.set(true);
 
     this.adminUsersService.deleteUser(user.id).subscribe({
       next: () => {
         this.deleting.set(false);
-        this.confirmDeleteId.set(null);
+        this.deleteModalUser.set(null);
+        this.deleteModalError.set(null);
         if (this.editTargetId() === user.id) {
           this.editTargetId.set(null);
         }
@@ -801,13 +1081,15 @@ export class AdminUsersPageComponent implements OnInit {
       },
       error: (err: unknown) => {
         this.deleting.set(false);
-        this.confirmDeleteId.set(null);
-        this.error.set(this.extractError(err, 'No se pudo eliminar la cuenta.'));
+        const detail = this.extractError(err, 'No se pudo eliminar la cuenta.');
+        this.deleteModalError.set(detail);
+        this.error.set(detail);
       },
     });
   }
 
   protected openResetPassword(userId: string): void {
+    this.openMenuUserId.set(null);
     this.resetTargetId.set(this.resetTargetId() === userId ? null : userId);
     this.editTargetId.set(null);
     this.resetForm.reset();
