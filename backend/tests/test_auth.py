@@ -358,3 +358,69 @@ def test_require_admin_dependency_enforces_roles(
     res = client.get("/api/test-admin-only")
     assert res.status_code == 200
     assert res.json() == {"admin": admin.username}
+
+
+def test_patch_me_updates_display_name_and_username_and_rejects_duplicates(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    user = _create_user(db_session)
+    other = _create_user(db_session)
+    old_username = user.username
+    original_email = user.email
+
+    # Unauthenticated -> 401
+    assert client.patch("/api/auth/me", json={"display_name": "Sin Sesión"}).status_code == 401
+
+    client.post(
+        "/api/auth/login",
+        json={"identifier": user.username, "password": "BalanzPass123!"},
+    )
+
+    # Cross-site mutation -> 403
+    csrf_res = client.patch(
+        "/api/auth/me",
+        json={"display_name": "Evil"},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert csrf_res.status_code == 403
+
+    # Duplicate username -> 409
+    dup_res = client.patch("/api/auth/me", json={"username": other.username.upper()})
+    assert dup_res.status_code == 409
+
+    # Invalid username format -> 422
+    bad_res = client.patch("/api/auth/me", json={"username": "no spaces!"})
+    assert bad_res.status_code == 422
+
+    # Valid update normalizes username and preserves email
+    new_username = f"nuevo_{uuid4().hex[:8]}"
+    ok_res = client.patch(
+        "/api/auth/me",
+        json={
+            "display_name": "  Cristian Actualizado  ",
+            "username": f"  {new_username.upper()}  ",
+        },
+    )
+    assert ok_res.status_code == 200
+    body = ok_res.json()
+    assert body["display_name"] == "Cristian Actualizado"
+    assert body["username"] == new_username
+    assert body["email"] == original_email
+
+    # Can log in with the new username and old username no longer works
+    client.cookies.clear()
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"identifier": old_username, "password": "BalanzPass123!"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"identifier": new_username, "password": "BalanzPass123!"},
+        ).status_code
+        == 200
+    )

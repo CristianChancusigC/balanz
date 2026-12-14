@@ -6,6 +6,7 @@ import {
   ChangePasswordPayload,
   LoginPayload,
   MessageResponse,
+  UpdateOwnProfilePayload,
   UserProfile,
 } from '../models/user.model';
 
@@ -67,6 +68,20 @@ export class AuthService {
       }),
       map(() => void 0),
     );
+  }
+
+  updateProfile(payload: UpdateOwnProfilePayload): Observable<UserProfile> {
+    return this.http.patch<UserProfile>('/api/auth/me', payload).pipe(
+      tap((profile) => {
+        this._user.set(profile);
+      }),
+    );
+  }
+
+  syncUser(profile: UserProfile): void {
+    if (this._user()?.id === profile.id) {
+      this._user.set(profile);
+    }
   }
 
   changePassword(payload: ChangePasswordPayload): Observable<MessageResponse> {

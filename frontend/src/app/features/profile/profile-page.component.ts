@@ -1,11 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/services/auth.service';
 import { PrivacyService } from '../../core/services/privacy.service';
 import { BalanzTheme, ThemeService } from '../../core/services/theme.service';
+
+const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
 
 @Component({
   selector: 'app-profile-page',
@@ -33,6 +35,105 @@ import { BalanzTheme, ThemeService } from '../../core/services/theme.service';
             >
               {{ user.role === 'admin' ? 'Administrador' : 'Miembro' }}
             </span>
+          </div>
+
+          <div class="mt-5 border-t border-stone-200 pt-5">
+            <h3 class="text-base font-semibold text-stone-900">Datos de tu cuenta</h3>
+            <p class="mt-1 text-sm text-stone-600">
+              Actualiza cómo te ven los demás y tu identificador &#64;usuario para iniciar sesión.
+            </p>
+
+            @if (profileSuccess(); as msg) {
+              <div
+                role="status"
+                class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900"
+              >
+                {{ msg }}
+              </div>
+            }
+
+            @if (profileError(); as err) {
+              <div
+                role="alert"
+                class="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
+              >
+                {{ err }}
+              </div>
+            }
+
+            <form
+              [formGroup]="profileForm"
+              (ngSubmit)="onUpdateProfile()"
+              class="mt-4 max-w-md space-y-4"
+              novalidate
+            >
+              <div>
+                <label for="profile_display_name" class="block text-sm font-medium text-stone-700">
+                  Nombre visible
+                </label>
+                <input
+                  id="profile_display_name"
+                  type="text"
+                  formControlName="display_name"
+                  autocomplete="name"
+                  class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                />
+                @if (profileForm.controls.display_name.touched && profileForm.controls.display_name.invalid) {
+                  <p class="mt-1 text-xs text-red-700">Ingresa un nombre visible válido (máx. 120 caracteres).</p>
+                }
+              </div>
+
+              <div>
+                <label for="profile_username" class="block text-sm font-medium text-stone-700">
+                  Usuario (&#64;usuario)
+                </label>
+                <div class="mt-1.5 flex items-center rounded-xl border border-stone-300 bg-white focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/20">
+                  <span class="select-none pl-3.5 text-sm font-medium text-stone-400">&#64;</span>
+                  <input
+                    id="profile_username"
+                    type="text"
+                    formControlName="username"
+                    autocomplete="username"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    class="block min-h-11 w-full rounded-r-xl border-0 bg-transparent px-2 text-sm text-stone-900 focus:outline-none"
+                  />
+                </div>
+                <p class="mt-1 text-xs text-stone-500">
+                  De 3 a 32 caracteres: letras minúsculas, números, punto (.), guion (_) o (-).
+                </p>
+                @if (profileForm.controls.username.touched && profileForm.controls.username.invalid) {
+                  <p class="mt-1 text-xs text-red-700">
+                    Usuario inválido. Usa entre 3 y 32 caracteres sin espacios (a-z, 0-9, ., _, -).
+                  </p>
+                }
+              </div>
+
+              <div>
+                <label for="profile_email" class="block text-sm font-medium text-stone-700">
+                  Correo electrónico
+                </label>
+                <input
+                  id="profile_email"
+                  type="email"
+                  [value]="user.email"
+                  readonly
+                  disabled
+                  class="mt-1.5 block min-h-11 w-full cursor-not-allowed rounded-xl border border-stone-200 bg-stone-50 px-3.5 text-sm text-stone-500"
+                />
+                <p class="mt-1 text-xs text-stone-500">
+                  El correo de registro no se modifica para mantener segura tu identidad de acceso.
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                [disabled]="savingProfile()"
+                class="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-800 px-5 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+              >
+                {{ savingProfile() ? 'Guardando…' : 'Guardar cambios' }}
+              </button>
+            </form>
           </div>
         </section>
       }
@@ -221,16 +322,109 @@ export class ProfilePageComponent {
     this.themeService.setTheme(theme);
   }
 
+  protected readonly savingProfile = signal(false);
+  protected readonly profileSuccess = signal<string | null>(null);
+  protected readonly profileError = signal<string | null>(null);
+
   protected readonly savingPassword = signal(false);
   protected readonly loggingOut = signal(false);
   protected readonly successMessage = signal<string | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
+
+  protected readonly profileForm = this.fb.nonNullable.group({
+    display_name: ['', [Validators.required, Validators.maxLength(120)]],
+    username: [
+      '',
+      [
+        Validators.required,
+        Validators.minLength(3),
+        Validators.maxLength(32),
+        Validators.pattern(USERNAME_PATTERN),
+      ],
+    ],
+  });
 
   protected readonly passwordForm = this.fb.nonNullable.group({
     current_password: ['', [Validators.required]],
     new_password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(128)]],
     confirm_password: ['', [Validators.required]],
   });
+
+  constructor() {
+    effect(() => {
+      const user = this.authService.user();
+      if (user && !this.profileForm.dirty) {
+        this.profileForm.patchValue(
+          {
+            display_name: user.display_name,
+            username: user.username,
+          },
+          { emitEvent: false },
+        );
+      }
+    });
+  }
+
+  protected onUpdateProfile(): void {
+    this.profileSuccess.set(null);
+    this.profileError.set(null);
+
+    const raw = this.profileForm.getRawValue();
+    const cleanedDisplayName = raw.display_name.trim();
+    const cleanedUsername = raw.username.trim().replace(/^@+/, '').toLowerCase();
+
+    this.profileForm.patchValue(
+      {
+        display_name: cleanedDisplayName,
+        username: cleanedUsername,
+      },
+      { emitEvent: false },
+    );
+
+    if (this.profileForm.invalid) {
+      this.profileForm.markAllAsTouched();
+      return;
+    }
+
+    const current = this.authService.user();
+    if (
+      current &&
+      cleanedDisplayName === current.display_name &&
+      cleanedUsername === current.username
+    ) {
+      this.profileSuccess.set('No hay cambios pendientes por guardar.');
+      this.profileForm.markAsPristine();
+      return;
+    }
+
+    this.savingProfile.set(true);
+    this.authService
+      .updateProfile({
+        display_name: cleanedDisplayName,
+        username: cleanedUsername,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.savingProfile.set(false);
+          this.profileForm.reset(
+            {
+              display_name: updated.display_name,
+              username: updated.username,
+            },
+            { emitEvent: false },
+          );
+          this.profileSuccess.set(`Perfil actualizado correctamente (@${updated.username}).`);
+        },
+        error: (err: unknown) => {
+          this.savingProfile.set(false);
+          if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') {
+            this.profileError.set(err.error.detail);
+          } else {
+            this.profileError.set('No se pudo actualizar tu perfil.');
+          }
+        },
+      });
+  }
 
   protected onChangePassword(): void {
     this.successMessage.set(null);
