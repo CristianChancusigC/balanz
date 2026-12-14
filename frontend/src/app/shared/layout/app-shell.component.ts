@@ -14,12 +14,11 @@ import { AuthService } from '../../core/services/auth.service';
       >
         <div class="px-2">
           <div class="flex items-center gap-2.5">
-            <span
-              class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-800 text-sm font-bold text-white"
-              aria-hidden="true"
-            >
-              B
-            </span>
+            <img
+              src="logo.svg"
+              alt="Balanz"
+              class="h-9 w-9 shrink-0 rounded-xl shadow-xs"
+            />
             <div>
               <p class="text-lg font-bold tracking-tight text-stone-900 leading-none">Balanz</p>
               <p class="mt-0.5 text-xs text-stone-500">Cuentas claras</p>
@@ -155,12 +154,11 @@ import { AuthService } from '../../core/services/auth.service';
           class="sticky top-0 z-20 flex items-center justify-between border-b border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:hidden"
         >
           <a routerLink="/dashboard" class="flex items-center gap-2">
-            <span
-              class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-800 text-xs font-bold text-white"
-              aria-hidden="true"
-            >
-              B
-            </span>
+            <img
+              src="logo.svg"
+              alt="Balanz"
+              class="h-8 w-8 shrink-0 rounded-lg shadow-xs"
+            />
             <span class="text-base font-bold tracking-tight text-stone-900">Balanz</span>
           </a>
 
