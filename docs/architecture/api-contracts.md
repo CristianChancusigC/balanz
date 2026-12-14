@@ -1,6 +1,6 @@
-# Contratos de API — Balanz (Fases 1–6)
+# Contratos de API — Balanz
 
-Todos los endpoints se exponen bajo `/api/*` en la misma origin que la SPA Angular (`proxy.conf.json` en local, `vercel.json` en Vercel).
+Todos los endpoints se exponen bajo `/api/*` en el mismo origen (*same-origin*) que la SPA Angular (`proxy.conf.json` en local y `vercel.json` en Vercel).
 
 ## Convenciones generales
 
@@ -195,7 +195,7 @@ Restablece la contraseña de un usuario y revoca inmediatamente todas sus sesion
 
 ---
 
-## Directorio e Invitados (Fase 2)
+## Directorio e Invitados
 
 ### `GET /api/users/directory`
 Devuelve usuarios activos seleccionables con campos mínimos (`id`, `username`, `display_name`). No expone correos, roles ni balances.
@@ -206,7 +206,7 @@ Devuelve usuarios activos seleccionables con campos mínimos (`id`, `username`, 
 ### `GET /api/guests`
 Lista participantes invitados visibles:
 - `member`: solo invitados creados por el usuario autenticado.
-- `admin`: todos los invitados del sistema.
+- `manager` y `admin`: todos los invitados del sistema.
 - **Query params opcionales:** `linked` (`true | false`), `search`.
 
 ### `POST /api/guests`
@@ -214,18 +214,19 @@ Crea un participante invitado sin cuenta (`201 Created`). Requiere CSRF same-ori
 
 - **Body:** `{"display_name": "Mateo"}`.
 
-### `POST /api/admin/guests/{guest_id}/link` *(solo `admin`)*
+### `POST /api/admin/guests/{guest_id}/link` *(`admin` y `manager`)*
 Vincula manualmente un invitado a una cuenta activa (`profiles.id`). Conserva `display_name_snapshot` e historial previo, haciendo visibles automáticamente las deudas anteriores en la cuenta vinculada.
 
 - **Body:** `{"user_id": "uuid"}`.
 - **200 OK:** `GuestResponse` actualizado con `linked_user_id` y `linked_at`.
 - **400 Bad Request:** cuenta destino inactiva.
+- **403 Forbidden:** intento de un `manager` de vincular un invitado a una cuenta `admin`.
 - **404 Not Found:** invitado o cuenta destino inexistente.
 - **409 Conflict:** invitado ya vinculado, perfil ya vinculado a otro invitado, o ambos coexisten como participantes en un mismo gasto.
 
 ---
 
-## Gastos individuales, Deudas, Dashboard e Historial (Fase 2)
+## Gastos individuales, Deudas, Dashboard e Historial
 
 > Todos los importes monetarios se serializan como decimales exactos con 2 posiciones (`"12.50"`, `NUMERIC(12,2)`). Cada usuario consulta exclusivamente los movimientos en los que participa (incluyendo deudas heredadas tras vincular un invitado).
 
@@ -293,7 +294,7 @@ Historial cronológico propio paginado (reúne tanto `event_type: "debt"` como `
 
 ---
 
-## Pagos y doble confirmación (Fase 3)
+## Pagos y doble confirmación
 
 > Todas las mutaciones de abonos bloquean la fila `debts` con `SELECT ... FOR UPDATE` dentro de una transacción para prevenir sobrepagos por concurrencia.
 
@@ -301,8 +302,8 @@ Historial cronológico propio paginado (reúne tanto `event_type: "debt"` como `
 Registra un abono sobre una deuda abierta. Requiere CSRF same-origin.
 
 - **Reglas:**
-  - **Deudor registrado:** crea el abono en estado `pending` (“Por confirmar”), reservando cupo (`monto <= saldo_pendiente - SUM(pending)`, Opción A). No reduce el saldo hasta la confirmación del acreedor.
-  - **Deudor invitado sin cuenta (Opción A):** únicamente el acreedor registrado puede registrar un abono externo trazable (`submitted_by = confirmed_by = acreedor`, `status = "confirmed"`). Si el saldo llega a `0.00`, la deuda pasa automáticamente a `settled`.
+  - **Deudor registrado:** crea el abono en estado `pending` (“Por confirmar”), reservando cupo (`monto <= saldo_pendiente - SUM(pending)`). No reduce el saldo hasta la confirmación del acreedor.
+  - **Deudor invitado sin cuenta:** únicamente el acreedor registrado puede registrar un abono externo trazable (`submitted_by = confirmed_by = acreedor`, `status = "confirmed"`). Si el saldo llega a `0.00`, la deuda pasa automáticamente a `settled`.
 - **Body:**
   ```json
   {
@@ -339,9 +340,9 @@ Rechaza un abono `pending` (solo el acreedor registrado). No modifica el saldo p
 
 ---
 
-## Salidas grupales (Fase 4 — V1)
+## Salidas grupales
 
-> Las salidas grupales funcionan sin grupos permanentes obligatorios, admiten múltiples pagadores, participantes registrados e invitados, tres modos de reparto (`equal`, `custom`, `percentage`) y redondeo determinista a centavos (**Opción A**: `ROUND_DOWN` a centavos enteros + reparto de `+0.01` a los primeros participantes del listado). La liquidación minimiza transferencias emparejando deudores y acreedores con aritmética exacta (`Decimal`).
+> Las salidas grupales funcionan sin grupos permanentes obligatorios, admiten múltiples pagadores, participantes registrados e invitados, tres modos de reparto (`equal`, `custom`, `percentage`) y redondeo determinista a centavos (`ROUND_DOWN` a centavos enteros + reparto de `+0.01` a los primeros participantes del listado). La liquidación minimiza transferencias emparejando deudores y acreedores con aritmética exacta (`Decimal`).
 
 ### `POST /api/expenses/group/preview`
 Calcula la distribución de cuotas, balances individuales (`paid_amount - share_amount`) y transferencias sugeridas **sin persistir datos**.
@@ -371,7 +372,7 @@ Confirma y persiste atómicamente una salida grupal (`expenses` con `expense_typ
 
 - **Body:** mismo esquema que `POST /api/expenses/group/preview`.
 - **201 Created:** `GroupOutingDetailResponse` (incluye `participants[]`, `debts[]` y `can_cancel_expense`).
-- Las deudas generadas se integran directamente con `/api/dashboard`, `/api/debts/{id}`, `/api/history` y el flujo de abonos y doble confirmación de Fase 3.
+- Las deudas generadas se integran directamente con `/api/dashboard`, `/api/debts/{id}`, `/api/history` y el flujo de abonos y doble confirmación.
 - La cancelación lógica se realiza mediante `POST /api/expenses/{expense_id}/cancel` (solo creador o `admin`, únicamente si ninguna deuda asociada tiene abonos `pending` o `confirmed`).
 
 ### `GET /api/expenses/group`
@@ -388,7 +389,7 @@ Devuelve el detalle completo de una salida grupal (`participants`, aportes, cuot
 
 ---
 
-## Estadísticas personales (Fase 5)
+## Estadísticas personales
 
 ### `GET /api/stats`
 Devuelve las estadísticas personales del usuario autenticado con aislamiento estricto (nunca incluye datos de terceros; excluye gastos `cancelled` y solo suma abonos `confirmed`).
@@ -457,7 +458,7 @@ Crea atómicamente una propuesta de cuadre bloqueando todas las deudas involucra
 
 ---
 
-## Gastos recurrentes — Plantillas para borradores (Fase 6 — V1.1)
+## Gastos recurrentes — Plantillas para borradores
 
 > Las plantillas son privadas por usuario (`created_by == current_user.id`) y nunca crean deudas automáticamente: sirven para precargar un borrador revisable en `/expenses/new?template=<id>`.
 
