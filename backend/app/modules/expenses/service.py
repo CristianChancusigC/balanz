@@ -21,6 +21,7 @@ from app.modules.expenses.schemas import (
     GroupOutingSummaryResponse,
     GroupParticipantBreakdown,
     GroupTransferPreview,
+    UpdateExpenseRequest,
 )
 from app.modules.expenses.settlement import (
     SettlementValidationError,
@@ -57,6 +58,10 @@ class ExpenseAlreadyCancelledError(Exception):
 
 
 class ExpenseHasPaymentsError(Exception):
+    pass
+
+
+class ExpenseAmountEditForbiddenError(Exception):
     pass
 
 
@@ -465,6 +470,7 @@ def get_group_outing_detail(
         and exp.status == ExpenseStatus.POSTED.value
         and not has_blocking_payments
     )
+    can_edit = is_creator_or_admin and exp.status != ExpenseStatus.CANCELLED.value
 
     participant_items: list[GroupParticipantBreakdown] = []
     for ep in sorted(exp.participants, key=lambda item: item.created_at):
@@ -532,6 +538,7 @@ def get_group_outing_detail(
         created_by=exp.created_by,
         cancelled_at=exp.cancelled_at,
         can_cancel_expense=can_cancel,
+        can_edit_expense=can_edit,
         participants=participant_items,
         debts=debt_items,
         created_at=exp.created_at,
@@ -611,6 +618,109 @@ def create_individual_expense(
         status=expense.status,
         debt=DebtItemResponse.model_validate(detail.model_dump()),
     )
+
+
+def update_expense_details(
+    db: Session,
+    *,
+    current_user: Profile,
+    expense_id: UUID,
+    payload: UpdateExpenseRequest,
+) -> Expense:
+    expense = db.execute(
+        select(Expense)
+        .options(joinedload(Expense.participants))
+        .where(Expense.id == expense_id)
+    ).scalars().unique().one_or_none()
+    if expense is None:
+        raise ExpenseNotFoundError
+
+    is_allowed = (
+        expense.created_by == current_user.id or current_user.role == UserRole.ADMIN.value
+    )
+    if not is_allowed:
+        raise ExpenseActionForbiddenError
+
+    if expense.status == ExpenseStatus.CANCELLED.value:
+        raise ExpenseAlreadyCancelledError
+
+    changed = False
+    if (
+        "title" in payload.model_fields_set
+        and payload.title is not None
+        and payload.title != expense.title
+    ):
+        expense.title = payload.title
+        changed = True
+
+    if "description" in payload.model_fields_set and payload.description != expense.description:
+        expense.description = payload.description
+        changed = True
+
+    if (
+        "expense_date" in payload.model_fields_set
+        and payload.expense_date is not None
+        and payload.expense_date != expense.expense_date
+    ):
+        expense.expense_date = payload.expense_date
+        changed = True
+
+    new_amount = (
+        _quantize(payload.amount)
+        if ("amount" in payload.model_fields_set and payload.amount is not None)
+        else None
+    )
+    wants_amount_change = new_amount is not None and new_amount != _quantize(expense.total_amount)
+    wants_payer_swap = bool(payload.swap_payer)
+
+    if wants_amount_change or wants_payer_swap:
+        if expense.expense_type != ExpenseType.INDIVIDUAL.value:
+            raise ExpenseAmountEditForbiddenError(
+                "El monto o pagador de una salida grupal no se puede editar directamente"
+            )
+
+        debt = db.execute(
+            select(Debt).where(Debt.expense_id == expense.id).with_for_update()
+        ).scalar_one_or_none()
+        if debt is None or debt.status != DebtStatus.OPEN.value:
+            raise ExpenseHasPaymentsError
+
+        blocking_payment = db.execute(
+            select(Payment.id).where(
+                Payment.debt_id == debt.id,
+                Payment.status.in_([PaymentStatus.PENDING.value, PaymentStatus.CONFIRMED.value]),
+            )
+        ).first()
+        if blocking_payment is not None:
+            raise ExpenseHasPaymentsError
+
+        if wants_payer_swap:
+            debt.debtor_participant_id, debt.creditor_participant_id = (
+                debt.creditor_participant_id,
+                debt.debtor_participant_id,
+            )
+
+        final_amount = new_amount if new_amount is not None else _quantize(expense.total_amount)
+        expense.total_amount = final_amount
+        debt.original_amount = final_amount
+        debt.updated_at = datetime.now(UTC)
+
+        for ep in expense.participants:
+            if ep.id == debt.creditor_participant_id:
+                ep.paid_amount = final_amount
+                ep.share_amount = ZERO
+            elif ep.id == debt.debtor_participant_id:
+                ep.paid_amount = ZERO
+                ep.share_amount = final_amount
+
+        changed = True
+
+    if changed:
+        expense.updated_at = datetime.now(UTC)
+        db.commit()
+        db.refresh(expense)
+
+    return expense
 
 
 def cancel_expense(

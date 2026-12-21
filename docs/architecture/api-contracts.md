@@ -251,6 +251,25 @@ Crea atómicamente un gasto individual (`posted`), dos `expense_participants` (c
 - **404 Not Found:** usuario o invitado no encontrado / sin permiso de acceso.
 - **422 Unprocessable Entity:** monto `<= 0` o más de 2 decimales.
 
+### `PATCH /api/expenses/{expense_id}`
+Actualiza `title`, `description` y `expense_date` de un gasto existente (individual o grupal) y, en gastos individuales abiertos sin abonos pendientes ni confirmados, permite además actualizar `amount` e intercambiar quién pagó (`swap_payer: true`). Solo permitido al creador del gasto o `admin`, y únicamente si el gasto no está `cancelled`. Requiere CSRF same-origin.
+
+- **Body (campos opcionales):**
+  ```json
+  {
+    "title": "Almuerzo oficina",
+    "description": "Menú ejecutivo",
+    "amount": "22.50",
+    "expense_date": "2026-12-20",
+    "swap_payer": false
+  }
+  ```
+- **200 OK:** `{"id": "uuid", "title": "Almuerzo oficina", "description": "Menú ejecutivo", "total_amount": "22.50", "expense_date": "2026-12-20", "updated_at": "2026-12-21T18:00:00Z"}`.
+- **400 Bad Request:** intento de editar `amount` o `swap_payer` en una salida grupal.
+- **403 Forbidden:** usuario sin permiso para editar el gasto.
+- **404 Not Found:** gasto inexistente.
+- **409 Conflict:** el gasto está cancelado, o se intenta cambiar monto/pagador cuando ya existen abonos pendientes o confirmados.
+
 ### `POST /api/expenses/{expense_id}/cancel`
 Cancela lógicamente un gasto (`status = 'cancelled'`) y sus deudas asociadas sin borrado físico. Solo permitido al creador del gasto o `admin`, y únicamente si no existen abonos `pending` o `confirmed`.
 

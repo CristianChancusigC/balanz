@@ -49,6 +49,46 @@ class ExpenseMutationResponse(BaseModel):
     debt: DebtItemResponse
 
 
+class UpdateExpenseRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = Field(default=None, max_length=500)
+    amount: Decimal | None = Field(
+        default=None,
+        gt=Decimal(0),
+        le=Decimal("9999999999.99"),
+        decimal_places=2,
+    )
+    expense_date: date | None = None
+    swap_payer: bool = False
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("El concepto del gasto no puede estar vacío")
+        return cleaned
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class UpdateExpenseResponse(BaseModel):
+    id: UUID
+    title: str
+    description: str | None
+    total_amount: Decimal
+    expense_date: date
+    updated_at: datetime
+
+
 class GroupParticipantInput(BaseModel):
     kind: Literal["user", "guest"]
     id: UUID
@@ -183,6 +223,7 @@ class GroupOutingDetailResponse(BaseModel):
     created_by: UUID
     cancelled_at: datetime | None
     can_cancel_expense: bool
+    can_edit_expense: bool = False
     participants: list[GroupParticipantBreakdown]
     debts: list[GroupOutingDebtItem]
     created_at: datetime

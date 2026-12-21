@@ -15,12 +15,15 @@ from app.modules.expenses.schemas import (
     GroupExpensePreviewResponse,
     GroupOutingDetailResponse,
     GroupOutingListResponse,
+    UpdateExpenseRequest,
+    UpdateExpenseResponse,
 )
 from app.modules.expenses.service import (
     CounterpartyInvalidError,
     CounterpartyNotFoundError,
     ExpenseActionForbiddenError,
     ExpenseAlreadyCancelledError,
+    ExpenseAmountEditForbiddenError,
     ExpenseHasPaymentsError,
     ExpenseNotFoundError,
     GroupExpenseValidationError,
@@ -30,6 +33,7 @@ from app.modules.expenses.service import (
     get_group_outing_detail,
     list_user_group_outings,
     preview_group_expense,
+    update_expense_details,
 )
 from app.modules.users.models import Profile
 
@@ -120,6 +124,60 @@ def get_my_group_outing_detail(
             detail="Salida grupal no encontrada",
         )
     return detail
+
+
+@router.patch(
+    "/{expense_id}",
+    response_model=UpdateExpenseResponse,
+    dependencies=[Depends(verify_same_origin)],
+)
+def patch_expense_details(
+    expense_id: UUID,
+    payload: UpdateExpenseRequest,
+    current_user: Annotated[Profile, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> UpdateExpenseResponse:
+    try:
+        expense = update_expense_details(
+            db,
+            current_user=current_user,
+            expense_id=expense_id,
+            payload=payload,
+        )
+    except ExpenseNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Gasto no encontrado",
+        ) from exc
+    except ExpenseActionForbiddenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tienes permiso para editar este gasto",
+        ) from exc
+    except ExpenseAlreadyCancelledError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No se puede editar un gasto cancelado",
+        ) from exc
+    except ExpenseAmountEditForbiddenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except ExpenseHasPaymentsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No se puede modificar el monto porque la deuda ya tiene abonos pendientes o confirmados",
+        ) from exc
+
+    return UpdateExpenseResponse(
+        id=expense.id,
+        title=expense.title,
+        description=expense.description,
+        total_amount=expense.total_amount,
+        expense_date=expense.expense_date,
+        updated_at=expense.updated_at,
+    )
 
 
 @router.post(

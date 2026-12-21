@@ -210,4 +210,88 @@ describe('DebtDetailPageComponent', () => {
     expect(text).toContain('Saldada');
     expect(text).toContain('100%');
   });
+
+  it('edits expense title, amount, date, payer, and description inline when allowed', async () => {
+    const fixture = TestBed.createComponent(DebtDetailPageComponent);
+    fixture.detectChanges();
+
+    const editableDebt = makeDebtDetail({
+      direction: 'owed_to_me',
+      can_edit_expense: true,
+      can_edit_amount: true,
+      expense_title: 'Almuerso',
+      expense_description: 'Nota erronea',
+    });
+    httpMock.expectOne('/api/debts/debt-1').flush(editableDebt);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const component = fixture.componentInstance as unknown as {
+      toggleEditExpense: (d: DebtDetail) => void;
+      editExpenseForm: {
+        setValue: (v: {
+          title: string;
+          amount: string;
+          expense_date: string;
+          direction: 'owed_to_me' | 'i_owe';
+          description: string;
+        }) => void;
+      };
+      onSaveExpenseEdit: (d: DebtDetail) => void;
+    };
+
+    component.toggleEditExpense(editableDebt);
+    fixture.detectChanges();
+
+    component.editExpenseForm.setValue({
+      title: '  Almuerzo corregido  ',
+      amount: '25.5',
+      expense_date: '2026-12-20',
+      direction: 'i_owe',
+      description: '  Menú del día  ',
+    });
+    component.onSaveExpenseEdit(editableDebt);
+
+    const patchReq = httpMock.expectOne('/api/expenses/exp-1');
+    expect(patchReq.request.method).toBe('PATCH');
+    expect(patchReq.request.body).toEqual({
+      title: 'Almuerzo corregido',
+      description: 'Menú del día',
+      expense_date: '2026-12-20',
+      amount: '25.50',
+      swap_payer: true,
+    });
+
+    patchReq.flush({
+      id: 'exp-1',
+      title: 'Almuerzo corregido',
+      description: 'Menú del día',
+      total_amount: '25.50',
+      expense_date: '2026-12-20',
+      updated_at: '2026-12-21T18:00:00Z',
+    });
+
+    httpMock.expectOne('/api/debts/debt-1').flush(
+      makeDebtDetail({
+        direction: 'i_owe',
+        can_edit_expense: true,
+        can_edit_amount: true,
+        expense_title: 'Almuerzo corregido',
+        expense_description: 'Menú del día',
+        original_amount: '25.50',
+        remaining_amount: '25.50',
+        available_to_propose: '25.50',
+        expense_date: '2026-12-20',
+      }),
+    );
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Almuerzo corregido');
+    expect(text).toContain('Menú del día');
+    expect(text).toContain('USD 25.50');
+    expect(text).toContain('Gasto actualizado correctamente.');
+  });
 });
