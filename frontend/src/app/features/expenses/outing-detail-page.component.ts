@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { GroupOutingDetail } from '../../core/models/finance.model';
@@ -8,7 +9,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
 @Component({
   selector: 'app-outing-detail-page',
-  imports: [RouterLink, MoneyPipe],
+  imports: [RouterLink, ReactiveFormsModule, MoneyPipe],
   template: `
     <div class="space-y-6">
       <header class="flex items-center justify-between gap-3">
@@ -56,13 +57,97 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
               <span class="text-xs text-stone-500">Fecha: {{ data.expense_date }}</span>
             </div>
 
-            <p class="text-xl font-bold tabular-nums text-emerald-900">
-              {{ data.total_amount | money: data.currency }}
-            </p>
+            <div class="flex items-center gap-3">
+              <p class="text-xl font-bold tabular-nums text-emerald-900">
+                {{ data.total_amount | money: data.currency }}
+              </p>
+              @if (data.can_edit_expense) {
+                <button
+                  type="button"
+                  (click)="toggleEditOuting(data)"
+                  class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 cursor-pointer"
+                >
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 3.487a2.25 2.25 0 0 1 3.182 3.182L7.5 19.213l-4.25 1.063 1.063-4.25L16.862 3.487Z" />
+                  </svg>
+                  {{ editingOuting() ? 'Cerrar' : 'Editar' }}
+                </button>
+              }
+            </div>
           </div>
 
-          @if (data.description) {
-            <p class="text-sm text-stone-600">{{ data.description }}</p>
+          @if (!editingOuting()) {
+            @if (data.description) {
+              <p class="text-sm text-stone-600">{{ data.description }}</p>
+            } @else if (data.can_edit_expense) {
+              <p class="text-xs italic text-stone-500">Sin descripción. Puedes agregar una con “Editar”.</p>
+            }
+          } @else {
+            <form
+              [formGroup]="editForm"
+              (ngSubmit)="onSaveOutingEdit(data)"
+              class="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4"
+              novalidate
+            >
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label for="edit_outing_title" class="block text-xs font-medium text-stone-700">
+                    Nombre de la salida
+                  </label>
+                  <input
+                    id="edit_outing_title"
+                    type="text"
+                    formControlName="title"
+                    maxlength="160"
+                    class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  />
+                </div>
+
+                <div>
+                  <label for="edit_outing_date" class="block text-xs font-medium text-stone-700">
+                    Fecha de la salida
+                  </label>
+                  <input
+                    id="edit_outing_date"
+                    type="date"
+                    formControlName="expense_date"
+                    class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label for="edit_outing_description" class="block text-xs font-medium text-stone-700">
+                  Descripción (opcional)
+                </label>
+                <textarea
+                  id="edit_outing_description"
+                  formControlName="description"
+                  rows="3"
+                  maxlength="500"
+                  placeholder="Detalle de la salida…"
+                  class="mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                ></textarea>
+              </div>
+
+              <div class="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  (click)="editingOuting.set(false)"
+                  [disabled]="savingOuting()"
+                  class="min-h-9 rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  [disabled]="savingOuting()"
+                  class="min-h-9 rounded-xl bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                >
+                  {{ savingOuting() ? 'Guardando…' : 'Guardar cambios' }}
+                </button>
+              </div>
+            </form>
           }
 
           @if (data.can_cancel_expense) {
@@ -205,13 +290,22 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 export class OutingDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly financeService = inject(FinanceService);
+  private readonly fb = inject(FormBuilder);
 
   protected readonly loading = signal(true);
   protected readonly outing = signal<GroupOutingDetail | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly feedback = signal<string | null>(null);
+  protected readonly editingOuting = signal(false);
+  protected readonly savingOuting = signal(false);
   protected readonly confirmingCancel = signal(false);
   protected readonly cancelling = signal(false);
+
+  protected readonly editForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(160)]],
+    expense_date: ['', [Validators.required]],
+    description: ['', [Validators.maxLength(500)]],
+  });
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
@@ -225,6 +319,70 @@ export class OutingDetailPageComponent implements OnInit {
 
   protected asNumber(value: string): number {
     return Number.parseFloat(value) || 0;
+  }
+
+  protected toggleEditOuting(data: GroupOutingDetail): void {
+    if (this.editingOuting()) {
+      this.editingOuting.set(false);
+      return;
+    }
+    this.error.set(null);
+    this.feedback.set(null);
+    this.editForm.reset({
+      title: data.title,
+      expense_date: data.expense_date,
+      description: data.description ?? '',
+    });
+    this.editingOuting.set(true);
+  }
+
+  protected onSaveOutingEdit(data: GroupOutingDetail): void {
+    this.error.set(null);
+    this.feedback.set(null);
+
+    const raw = this.editForm.getRawValue();
+    const cleanedTitle = raw.title.trim();
+    const cleanedDescription = raw.description.trim();
+
+    this.editForm.patchValue({ title: cleanedTitle }, { emitEvent: false });
+    if (!cleanedTitle || this.editForm.invalid) {
+      this.editForm.markAllAsTouched();
+      this.error.set('Ingresa un nombre válido, fecha y descripción de hasta 500 caracteres.');
+      return;
+    }
+
+    this.savingOuting.set(true);
+    this.financeService
+      .updateExpense(data.id, {
+        title: cleanedTitle,
+        expense_date: raw.expense_date,
+        description: cleanedDescription || null,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.savingOuting.set(false);
+          this.editingOuting.set(false);
+          this.outing.update((current) =>
+            current
+              ? {
+                  ...current,
+                  title: updated.title,
+                  expense_date: updated.expense_date,
+                  description: updated.description,
+                }
+              : current,
+          );
+          this.feedback.set('Salida grupal actualizada correctamente.');
+        },
+        error: (err: unknown) => {
+          this.savingOuting.set(false);
+          if (err instanceof HttpErrorResponse && typeof err.error?.detail === 'string') {
+            this.error.set(err.error.detail);
+          } else {
+            this.error.set('No se pudo actualizar la salida grupal.');
+          }
+        },
+      });
   }
 
   protected onConfirmCancel(expenseId: string): void {

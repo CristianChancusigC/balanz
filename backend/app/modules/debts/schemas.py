@@ -55,6 +55,8 @@ class DebtDetailResponse(DebtItemResponse):
     expense_description: str | None
     created_by: UUID
     cancelled_at: datetime | None
+    can_edit_expense: bool = False
+    can_edit_amount: bool = False
     available_to_propose: Decimal
     can_submit_payment: bool
     is_guest_external_payment_mode: bool

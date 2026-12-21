@@ -295,12 +295,25 @@ def get_user_debt_detail(
         and (base_item.direction == "i_owe" or is_guest_external_mode)
     )
 
+    can_edit_expense = debt.expense.status != ExpenseStatus.CANCELLED.value and (
+        debt.expense.created_by == current_user.id or current_user.role == UserRole.ADMIN.value
+    )
+    can_edit_amount = (
+        can_edit_expense
+        and debt.expense.expense_type == ExpenseType.INDIVIDUAL.value
+        and debt.status == DebtStatus.OPEN.value
+        and confirmed_paid == ZERO
+        and pending_amount == ZERO
+    )
+
     ordered_payments = sorted(debt.payments, key=lambda p: p.created_at, reverse=True)
     return DebtDetailResponse(
         **base_item.model_dump(),
         expense_description=debt.expense.description,
         created_by=debt.expense.created_by,
         cancelled_at=debt.expense.cancelled_at,
+        can_edit_expense=can_edit_expense,
+        can_edit_amount=can_edit_amount,
         available_to_propose=available_to_propose,
         can_submit_payment=can_submit_payment,
         is_guest_external_payment_mode=is_guest_external_mode,

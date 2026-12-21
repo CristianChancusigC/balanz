@@ -84,21 +84,149 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             <span class="text-xs text-stone-500">Fecha: {{ item.expense_date }}</span>
           </div>
 
-          <!-- Contraparte -->
+          <!-- Contraparte y descripción -->
           <div class="rounded-xl bg-stone-50 p-4 border border-stone-200/70">
-            <p class="text-xs text-stone-500">
-              {{ item.direction === 'owed_to_me' ? 'Persona que te debe' : 'Persona a quien debes' }}
-            </p>
-            <p class="mt-1 text-base font-semibold text-stone-900">
-              {{ item.counterparty.current_display_name }}
-            </p>
-            @if (item.counterparty.display_name !== item.counterparty.current_display_name) {
-              <p class="mt-0.5 text-xs text-stone-500">
-                Registrado originalmente como: {{ item.counterparty.display_name }}
-              </p>
-            }
-            @if (item.expense_description) {
-              <p class="mt-2 text-sm text-stone-600">{{ item.expense_description }}</p>
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-xs text-stone-500">
+                  {{ item.direction === 'owed_to_me' ? 'Persona que te debe' : 'Persona a quien debes' }}
+                </p>
+                <p class="mt-1 text-base font-semibold text-stone-900">
+                  {{ item.counterparty.current_display_name }}
+                </p>
+                @if (item.counterparty.display_name !== item.counterparty.current_display_name) {
+                  <p class="mt-0.5 text-xs text-stone-500">
+                    Registrado originalmente como: {{ item.counterparty.display_name }}
+                  </p>
+                }
+              </div>
+
+              @if (item.can_edit_expense) {
+                <button
+                  type="button"
+                  (click)="toggleEditExpense(item)"
+                  class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:bg-stone-100 cursor-pointer"
+                >
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 3.487a2.25 2.25 0 0 1 3.182 3.182L7.5 19.213l-4.25 1.063 1.063-4.25L16.862 3.487Z" />
+                  </svg>
+                  {{ editingExpense() ? 'Cerrar' : 'Editar' }}
+                </button>
+              }
+            </div>
+
+            @if (!editingExpense()) {
+              @if (item.expense_description) {
+                <p class="mt-2.5 text-sm text-stone-600">{{ item.expense_description }}</p>
+              } @else if (item.can_edit_expense) {
+                <p class="mt-2 text-xs italic text-stone-500">Sin descripción. Puedes agregar una con “Editar”.</p>
+              }
+            } @else {
+              <form
+                [formGroup]="editExpenseForm"
+                (ngSubmit)="onSaveExpenseEdit(item)"
+                class="mt-3 space-y-3 border-t border-stone-200 pt-3"
+                novalidate
+              >
+                <div>
+                  <label for="edit_expense_title" class="block text-xs font-medium text-stone-700">
+                    Concepto / título
+                  </label>
+                  <input
+                    id="edit_expense_title"
+                    type="text"
+                    formControlName="title"
+                    maxlength="160"
+                    class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  />
+                </div>
+
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label for="edit_expense_amount" class="block text-xs font-medium text-stone-700">
+                      Monto ({{ item.currency }})
+                    </label>
+                    <input
+                      id="edit_expense_amount"
+                      type="text"
+                      inputmode="decimal"
+                      appDecimalInput
+                      formControlName="amount"
+                      placeholder="0.00"
+                      class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm tabular-nums text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-500"
+                    />
+                    @if (!item.can_edit_amount) {
+                      <p class="mt-1 text-[11px] text-stone-500">
+                        {{
+                          item.expense_type === 'group'
+                            ? 'El monto de una salida grupal no se edita aquí.'
+                            : 'No se puede cambiar el monto porque ya tiene abonos.'
+                        }}
+                      </p>
+                    }
+                  </div>
+
+                  <div>
+                    <label for="edit_expense_date" class="block text-xs font-medium text-stone-700">
+                      Fecha del gasto
+                    </label>
+                    <input
+                      id="edit_expense_date"
+                      type="date"
+                      formControlName="expense_date"
+                      class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                    />
+                  </div>
+                </div>
+
+                @if (item.can_edit_amount) {
+                  <div>
+                    <label for="edit_expense_direction" class="block text-xs font-medium text-stone-700">
+                      ¿Quién pagó?
+                    </label>
+                    <select
+                      id="edit_expense_direction"
+                      formControlName="direction"
+                      class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                    >
+                      <option value="owed_to_me">Pagué yo ({{ item.counterparty.current_display_name }} me debe)</option>
+                      <option value="i_owe">Pagó {{ item.counterparty.current_display_name }} (yo le debo)</option>
+                    </select>
+                  </div>
+                }
+
+                <div>
+                  <label for="edit_expense_description" class="block text-xs font-medium text-stone-700">
+                    Descripción (opcional)
+                  </label>
+                  <textarea
+                    id="edit_expense_description"
+                    formControlName="description"
+                    rows="3"
+                    maxlength="500"
+                    placeholder="Detalle del gasto…"
+                    class="mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  ></textarea>
+                </div>
+
+                <div class="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    (click)="editingExpense.set(false)"
+                    [disabled]="savingExpense()"
+                    class="min-h-9 rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    [disabled]="savingExpense()"
+                    class="min-h-9 rounded-xl bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                  >
+                    {{ savingExpense() ? 'Guardando…' : 'Guardar cambios' }}
+                  </button>
+                </div>
+              </form>
             }
           </div>
 
@@ -416,11 +544,21 @@ export class DebtDetailPageComponent implements OnInit {
   protected readonly feedback = signal<string | null>(null);
   protected readonly confirmingCancel = signal(false);
   protected readonly cancelling = signal(false);
+  protected readonly editingExpense = signal(false);
+  protected readonly savingExpense = signal(false);
   protected readonly submittingPayment = signal(false);
   protected readonly confirmingPaymentId = signal<string | null>(null);
   protected readonly rejectingPaymentId = signal<string | null>(null);
   protected readonly processingPaymentId = signal<string | null>(null);
   protected readonly rejectionNote = signal('');
+
+  protected readonly editExpenseForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.maxLength(160)]],
+    amount: ['', [Validators.required, Validators.pattern(/^\d+(\.\d{1,2})?$/)]],
+    expense_date: ['', [Validators.required]],
+    direction: ['owed_to_me' as 'owed_to_me' | 'i_owe', [Validators.required]],
+    description: ['', [Validators.maxLength(500)]],
+  });
 
   protected readonly paymentForm = this.fb.nonNullable.group({
     amount: ['', [Validators.required, Validators.pattern(/^\d+(\.\d{1,2})?$/)]],
@@ -575,6 +713,84 @@ export class DebtDetailPageComponent implements OnInit {
           this.error.set(this.extractError(err, 'No se pudo rechazar el abono.'));
         },
       });
+  }
+
+  protected toggleEditExpense(item: DebtDetail): void {
+    if (this.editingExpense()) {
+      this.editingExpense.set(false);
+      return;
+    }
+    this.error.set(null);
+    this.feedback.set(null);
+    this.editExpenseForm.reset({
+      title: item.expense_title,
+      amount: item.original_amount,
+      expense_date: item.expense_date,
+      direction: item.direction,
+      description: item.expense_description ?? '',
+    });
+    if (item.can_edit_amount) {
+      this.editExpenseForm.controls.amount.enable({ emitEvent: false });
+      this.editExpenseForm.controls.direction.enable({ emitEvent: false });
+    } else {
+      this.editExpenseForm.controls.amount.disable({ emitEvent: false });
+      this.editExpenseForm.controls.direction.disable({ emitEvent: false });
+    }
+    this.editingExpense.set(true);
+  }
+
+  protected onSaveExpenseEdit(item: DebtDetail): void {
+    this.error.set(null);
+    this.feedback.set(null);
+
+    const raw = this.editExpenseForm.getRawValue();
+    const cleanedTitle = raw.title.trim();
+    const cleanedDescription = raw.description.trim();
+
+    this.editExpenseForm.patchValue({ title: cleanedTitle }, { emitEvent: false });
+    if (!cleanedTitle || this.editExpenseForm.invalid) {
+      this.editExpenseForm.markAllAsTouched();
+      this.error.set('Revisa los campos del gasto (concepto, monto positivo y fecha válida).');
+      return;
+    }
+
+    const payload: {
+      title: string;
+      description: string | null;
+      expense_date: string;
+      amount?: string;
+      swap_payer?: boolean;
+    } = {
+      title: cleanedTitle,
+      description: cleanedDescription || null,
+      expense_date: raw.expense_date,
+    };
+
+    if (item.can_edit_amount) {
+      const parsedAmount = Number.parseFloat(raw.amount);
+      if (Number.isNaN(parsedAmount) || parsedAmount <= 0) {
+        this.error.set('El monto debe ser mayor que cero.');
+        return;
+      }
+      payload.amount = parsedAmount.toFixed(2);
+      if (raw.direction !== item.direction) {
+        payload.swap_payer = true;
+      }
+    }
+
+    this.savingExpense.set(true);
+    this.financeService.updateExpense(item.expense_id, payload).subscribe({
+      next: () => {
+        this.savingExpense.set(false);
+        this.editingExpense.set(false);
+        this.feedback.set('Gasto actualizado correctamente.');
+        this.loadDetail(item.id);
+      },
+      error: (err: unknown) => {
+        this.savingExpense.set(false);
+        this.error.set(this.extractError(err, 'No se pudo actualizar el gasto.'));
+      },
+    });
   }
 
   protected onConfirmCancel(expenseId: string): void {

@@ -32,6 +32,8 @@ import {
   RecurringTemplateItem,
   RecurringTemplateListResponse,
   RejectPaymentPayload,
+  UpdateExpensePayload,
+  UpdateExpenseResponse,
   UpdateRecurringTemplatePayload,
   UserDirectoryResponse,
 } from '../models/finance.model';
@@ -94,6 +96,13 @@ export class FinanceService {
 
   getGroupOutingDetail(expenseId: string): Observable<GroupOutingDetail> {
     return this.http.get<GroupOutingDetail>(`/api/expenses/group/${expenseId}`);
+  }
+
+  updateExpense(
+    expenseId: string,
+    payload: UpdateExpensePayload,
+  ): Observable<UpdateExpenseResponse> {
+    return this.http.patch<UpdateExpenseResponse>(`/api/expenses/${expenseId}`, payload);
   }
 
   cancelExpense(expenseId: string): Observable<MessageResponse> {
