@@ -102,7 +102,7 @@ import { PrivateDebtEntry, calculatePrivateSettlement } from './calculator.engin
               appDecimalInput
               [value]="amountInput()"
               (input)="onAmountInput($event)"
-              placeholder="15.00"
+              placeholder="0.00"
               class="mt-1 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm tabular-nums"
             />
           </div>

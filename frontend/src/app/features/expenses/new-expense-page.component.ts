@@ -227,7 +227,7 @@ interface GroupParticipantRow {
                 inputmode="decimal"
                 appDecimalInput
                 formControlName="amount"
-                placeholder="12.50"
+                placeholder="0.00"
                 class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium tabular-nums text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
               />
               @if (form.controls.amount.touched && form.controls.amount.invalid) {
@@ -337,7 +337,7 @@ interface GroupParticipantRow {
                   appDecimalInput
                   [value]="groupTotalBill()"
                   (input)="onGroupTotalBillInput($event)"
-                  placeholder="55.00"
+                  placeholder="0.00"
                   class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-base font-semibold tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
                 />
               </div>
@@ -693,7 +693,7 @@ interface GroupParticipantRow {
                             appDecimalInput
                             [value]="p.share_percentage"
                             (input)="updateParticipantField(idx, 'share_percentage', $any($event.target).value)"
-                            placeholder="25.00"
+                            placeholder="0.00"
                             class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 px-3 text-sm tabular-nums"
                           />
                         </div>
