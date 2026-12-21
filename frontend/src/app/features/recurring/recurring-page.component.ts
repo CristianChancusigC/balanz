@@ -138,7 +138,7 @@ interface GroupPersonPick {
                 appDecimalInput
                 [value]="amount()"
                 (input)="amount.set(cleanDecimal($any($event.target).value))"
-                placeholder="20.00"
+                placeholder="0.00"
                 class="mt-1 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm tabular-nums"
               />
             </div>
