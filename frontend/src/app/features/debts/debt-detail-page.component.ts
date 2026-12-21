@@ -356,7 +356,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                   inputmode="decimal"
                   appDecimalInput
                   formControlName="amount"
-                  [placeholder]="item.available_to_propose"
+                  placeholder="0.00"
                   class="mt-1.5 block min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium tabular-nums focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
                 />
                 <p class="mt-1 text-xs text-stone-500">
