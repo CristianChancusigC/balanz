@@ -1,17 +1,25 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { AuthService } from '../../core/services/auth.service';
 import { AppShellComponent } from './app-shell.component';
+
+@Component({ template: '' })
+class DummyRouteComponent {}
 
 describe('AppShellComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AppShellComponent],
       providers: [
-        provideRouter([]),
+        provideRouter([
+          { path: 'dashboard', component: DummyRouteComponent },
+          { path: 'history', component: DummyRouteComponent },
+          { path: 'stats', component: DummyRouteComponent },
+          { path: 'offsets', component: DummyRouteComponent },
+        ]),
         {
           provide: AuthService,
           useValue: {
@@ -63,5 +71,44 @@ describe('AppShellComponent', () => {
     closeBtn?.click();
     fixture.detectChanges();
     expect(host.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('marks active mobile tab cleanly without conflicting inactive classes and highlights More routes', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(AppShellComponent);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/history');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const mobileNav = host.querySelector('nav[aria-label="Navegación móvil"]') as HTMLElement;
+    const historyLink = mobileNav.querySelector('a[href="/history"]') as HTMLElement;
+    const dashboardLink = mobileNav.querySelector('a[href="/dashboard"]') as HTMLElement;
+
+    expect(historyLink.getAttribute('aria-current')).toBe('page');
+    expect(historyLink.className).toContain('text-emerald-700');
+    expect(historyLink.className).not.toContain('text-stone-500');
+    expect(dashboardLink.getAttribute('aria-current')).toBeNull();
+    expect(dashboardLink.className).toContain('text-stone-500');
+
+    // Navigating to a route inside "Más" activates the Más button and marks the item as "Actual"
+    await router.navigateByUrl('/offsets');
+    fixture.detectChanges();
+
+    const moreBtn = mobileNav.querySelector(
+      'button[aria-label="Abrir más opciones"]',
+    ) as HTMLButtonElement;
+    expect(moreBtn.getAttribute('aria-current')).toBe('page');
+    expect(moreBtn.className).toContain('text-emerald-700');
+    expect(moreBtn.className).not.toContain('text-stone-500');
+
+    moreBtn.click();
+    fixture.detectChanges();
+    const activeSheetItem = host.querySelector(
+      'nav[aria-label="Herramientas adicionales"] a[aria-current="page"]',
+    );
+    expect(activeSheetItem?.textContent).toContain('Cuadrar cuentas');
+    expect(activeSheetItem?.textContent).toContain('Actual');
   });
 });
