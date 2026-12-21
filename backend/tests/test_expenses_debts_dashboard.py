@@ -401,3 +401,108 @@ def test_individual_expense_validations_and_history_filters(
     ).json()
     assert by_date["total"] == 1
     assert by_date["items"][0]["title"] == "Cine"
+
+
+def test_update_expense_title_and_description_permissions_and_cancelled_guard(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    creator = _seed_user(db_session, display_name="Cristian")
+    debtor = _seed_user(db_session, display_name="Karen")
+    admin = _seed_user(db_session, display_name="Admin", role=UserRole.ADMIN)
+
+    _login(client, creator.username)
+    created = client.post(
+        "/api/expenses/individual",
+        json={
+            "title": "Almuerso",
+            "description": "Error de tipeo",
+            "amount": "15.00",
+            "currency": "USD",
+            "expense_date": "2026-12-21",
+            "counterparty_type": "user",
+            "counterparty_id": str(debtor.id),
+            "payer": "me",
+        },
+    ).json()
+    expense_id = created["expense_id"]
+    debt_id = created["debt"]["id"]
+
+    # Creator sees can_edit_expense=True and can_edit_amount=True when no payments exist
+    creator_detail = client.get(f"/api/debts/{debt_id}").json()
+    assert creator_detail["can_edit_expense"] is True
+    assert creator_detail["can_edit_amount"] is True
+    assert creator_detail["direction"] == "owed_to_me"
+
+    patch_res = client.patch(
+        f"/api/expenses/{expense_id}",
+        json={
+            "title": "  Almuerzo oficina  ",
+            "description": "  Menú ejecutivo  ",
+            "amount": "22.50",
+            "expense_date": "2026-12-20",
+            "swap_payer": True,
+        },
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["title"] == "Almuerzo oficina"
+    assert patch_res.json()["description"] == "Menú ejecutivo"
+    assert patch_res.json()["total_amount"] == "22.50"
+    assert patch_res.json()["expense_date"] == "2026-12-20"
+
+    # Verify direction swapped, amount updated on debt, and balances updated cleanly
+    updated_detail = client.get(f"/api/debts/{debt_id}").json()
+    assert updated_detail["original_amount"] == "22.50"
+    assert updated_detail["remaining_amount"] == "22.50"
+    assert updated_detail["expense_date"] == "2026-12-20"
+    assert updated_detail["direction"] == "i_owe"
+
+    # Clearing description explicitly sets it to None
+    clear_desc = client.patch(f"/api/expenses/{expense_id}", json={"description": ""})
+    assert clear_desc.status_code == 200
+    assert clear_desc.json()["description"] is None
+
+    # Once a pending payment exists, amount/payer edits are blocked (409) while title/description still work
+    pay_res = client.post(
+        f"/api/debts/{debt_id}/payments",
+        json={"amount": "5.00", "payment_method": "cash"},
+    )
+    assert pay_res.status_code == 201
+    assert client.get(f"/api/debts/{debt_id}").json()["can_edit_amount"] is False
+    assert client.patch(f"/api/expenses/{expense_id}", json={"amount": "30.00"}).status_code == 409
+    assert client.patch(f"/api/expenses/{expense_id}", json={"swap_payer": True}).status_code == 409
+    assert (
+        client.patch(f"/api/expenses/{expense_id}", json={"description": "Con abono"}).status_code
+        == 200
+    )
+
+    # Debtor/counterparty (non-creator, non-admin) sees can_edit_expense=False and gets 403
+    _login(client, debtor.username)
+    debtor_detail = client.get(f"/api/debts/{debt_id}").json()
+    assert debtor_detail["can_edit_expense"] is False
+    assert debtor_detail["expense_title"] == "Almuerzo oficina"
+    assert debtor_detail["expense_description"] == "Con abono"
+    assert (
+        client.patch(f"/api/expenses/{expense_id}", json={"description": "Cambio ajeno"}).status_code
+        == 403
+    )
+
+    # Reject the pending payment so admin can cancel the expense and test 409 on cancelled
+    payment_id = pay_res.json()["payment"]["id"]
+    assert client.post(f"/api/payments/{payment_id}/reject", json={}).status_code == 200
+
+    # Admin can edit description
+    _login(client, admin.username)
+    admin_patch = client.patch(
+        f"/api/expenses/{expense_id}",
+        json={"description": "Corregido por admin"},
+    )
+    assert admin_patch.status_code == 200
+    assert admin_patch.json()["description"] == "Corregido por admin"
+
+    # Cancelled expense cannot be edited -> 409
+    assert client.post(f"/api/expenses/{expense_id}/cancel").status_code == 200
+    assert (
+        client.patch(f"/api/expenses/{expense_id}", json={"description": "Tarde"}).status_code
+        == 409
+    )

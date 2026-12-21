@@ -81,6 +81,8 @@ export interface DebtDetail extends DebtItem {
   expense_description: string | null;
   created_by: string;
   cancelled_at: string | null;
+  can_edit_expense?: boolean;
+  can_edit_amount?: boolean;
   available_to_propose: string;
   can_submit_payment: boolean;
   is_guest_external_payment_mode: boolean;
@@ -197,6 +199,23 @@ export interface ExpenseMutationResponse {
   expense_id: string;
   status: string;
   debt: DebtItem;
+}
+
+export interface UpdateExpensePayload {
+  title?: string;
+  description?: string | null;
+  amount?: string;
+  expense_date?: string;
+  swap_payer?: boolean;
+}
+
+export interface UpdateExpenseResponse {
+  id: string;
+  title: string;
+  description: string | null;
+  total_amount: string;
+  expense_date: string;
+  updated_at: string;
 }
 
 export interface CreatePaymentPayload {
@@ -333,6 +352,7 @@ export interface GroupOutingDetail {
   created_by: string;
   cancelled_at: string | null;
   can_cancel_expense: boolean;
+  can_edit_expense?: boolean;
   participants: GroupParticipantBreakdown[];
   debts: GroupOutingDebtItem[];
   created_at: string;
