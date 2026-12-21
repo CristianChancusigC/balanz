@@ -1,9 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import {
   DashboardResponse,
+  DebtItem,
   OffsetDetail,
   PaymentMethod,
   PendingConfirmationItem,
@@ -12,11 +14,23 @@ import {
 import { AuthService } from '../../core/services/auth.service';
 import { FinanceService } from '../../core/services/finance.service';
 import { PrivacyService } from '../../core/services/privacy.service';
+import { DecimalInputDirective } from '../../shared/directives/decimal-input.directive';
 import { MoneyPipe } from '../../shared/pipes/money.pipe';
+
+interface BulkPaymentTarget {
+  person: PersonBalanceSummary;
+  counterpartyKind: 'user' | 'guest';
+  counterpartyId: string;
+  direction: 'i_owe' | 'owed_to_me';
+  currency: string;
+}
 
 @Component({
   selector: 'app-dashboard-page',
-  imports: [RouterLink, MoneyPipe],
+  imports: [RouterLink, ReactiveFormsModule, MoneyPipe, DecimalInputDirective],
+  host: {
+    '(document:keydown.escape)': 'onEscapeKey()',
+  },
   template: `
     <div class="space-y-6">
       <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -271,16 +285,38 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                       </div>
                     </a>
 
-                    @if (canOffsetWith(person)) {
-                      <div class="border-t border-stone-200/80 pt-2 flex items-center justify-between gap-2">
-                        <span class="text-[11px] text-stone-500">Tienen deudas cruzadas</span>
-                        <a
-                          routerLink="/offsets"
-                          [queryParams]="offsetQueryParams(person)"
-                          class="inline-flex min-h-8 items-center rounded-lg bg-emerald-800 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-900"
-                        >
-                          Cuadrar cuentas
-                        </a>
+                    @if (hasPersonActions(person)) {
+                      <div class="border-t border-stone-200/80 pt-2 flex flex-wrap items-center justify-end gap-2">
+                        @if (canOffsetWith(person)) {
+                          <a
+                            routerLink="/offsets"
+                            [queryParams]="offsetQueryParams(person)"
+                            class="inline-flex min-h-8 items-center rounded-lg border border-emerald-700/30 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            Cuadrar cuentas
+                          </a>
+                        }
+                        @if (asNumber(person.i_owe) > 0) {
+                          <button
+                            type="button"
+                            (click)="openBulkPaymentModal(person, 'i_owe', data.currency)"
+                            class="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-800 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-900 cursor-pointer"
+                          >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                            Pagar todo
+                          </button>
+                        }
+                        @if (person.is_guest_unlinked && asNumber(person.owed_to_me) > 0) {
+                          <button
+                            type="button"
+                            (click)="openBulkPaymentModal(person, 'owed_to_me', data.currency)"
+                            class="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-800 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-900 cursor-pointer"
+                          >
+                            Cobrar todo
+                          </button>
+                        }
                       </div>
                     }
                   </div>
@@ -342,11 +378,44 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
             class="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 sm:p-5 space-y-3"
             aria-label="Abonos por confirmar"
           >
-            <div>
-              <h2 class="text-base font-semibold text-amber-950">Abonos por confirmar</h2>
-              <p class="text-xs text-amber-900/80">
-                Revisa y confirma los abonos que te han informado antes de descontarlos del saldo.
-              </p>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-semibold text-amber-950">Abonos por confirmar</h2>
+                <p class="text-xs text-amber-900/80">
+                  Revisa y confirma los abonos que te han informado antes de descontarlos del saldo.
+                </p>
+              </div>
+
+              @if (pendingConfirmations().length >= 2) {
+                <div class="flex items-center gap-2">
+                  @if (confirmingAllPending()) {
+                    <button
+                      type="button"
+                      (click)="onConfirmAllPending()"
+                      [disabled]="confirmingBulkPending()"
+                      class="min-h-9 rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                    >
+                      {{ confirmingBulkPending() ? 'Confirmando…' : 'Sí, confirmar todos' }}
+                    </button>
+                    <button
+                      type="button"
+                      (click)="confirmingAllPending.set(false)"
+                      [disabled]="confirmingBulkPending()"
+                      class="min-h-9 rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      (click)="confirmingAllPending.set(true)"
+                      class="min-h-9 rounded-xl bg-emerald-800 px-3.5 text-xs font-semibold text-white hover:bg-emerald-900 cursor-pointer"
+                    >
+                      Confirmar todos ({{ pendingConfirmations().length }})
+                    </button>
+                  }
+                </div>
+              }
             </div>
 
             <div class="space-y-2.5">
@@ -526,6 +595,171 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
           }
         </section>
       }
+
+      <!-- Modal de pago masivo -->
+      @if (bulkModal(); as target) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          (click)="closeBulkPaymentModal()"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-payment-modal-title"
+            (click)="$event.stopPropagation()"
+            class="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="bulk-payment-modal-title" class="text-base font-bold text-stone-900">
+                  {{ target.direction === 'i_owe' ? 'Pago masivo' : 'Cobro masivo a invitado' }}
+                </h2>
+                <p class="mt-0.5 text-xs text-stone-500">
+                  {{ target.direction === 'i_owe' ? 'Pagar deudas abiertas con' : 'Registrar pago recibido de' }}
+                  <strong class="text-stone-800">{{ target.person.display_name }}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                (click)="closeBulkPaymentModal()"
+                [disabled]="submittingBulk()"
+                aria-label="Cerrar ventana"
+                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50 cursor-pointer"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+
+            @if (loadingBulkDebts()) {
+              <div class="mt-4 h-24 animate-pulse rounded-xl border border-stone-200 bg-stone-50"></div>
+            } @else if (bulkEligibleDebts().length === 0) {
+              <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                No hay saldo disponible para pagar con {{ target.person.display_name }}. Es posible que ya existan abonos por confirmar cubriendo todas las deudas.
+              </div>
+              <div class="mt-4 flex justify-end">
+                <button
+                  type="button"
+                  (click)="closeBulkPaymentModal()"
+                  class="min-h-10 rounded-xl border border-stone-300 px-4 text-xs font-semibold text-stone-700 cursor-pointer"
+                >
+                  Cerrar
+                </button>
+              </div>
+            } @else {
+              <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-medium text-stone-600">
+                    Deudas incluidas ({{ bulkEligibleDebts().length }})
+                  </span>
+                  <span class="font-bold tabular-nums text-emerald-800">
+                    Disponible: {{ bulkTotalAvailable().toFixed(2) | money: target.currency }}
+                  </span>
+                </div>
+                <ul class="mt-2 max-h-36 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                  @for (d of bulkEligibleDebts(); track d.id) {
+                    <li class="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 border border-stone-200/70">
+                      <span class="truncate text-stone-700">{{ d.expense_title }}</span>
+                      <span class="shrink-0 font-semibold tabular-nums text-stone-900">
+                        {{ availableForDebt(d).toFixed(2) | money: d.currency }}
+                      </span>
+                    </li>
+                  }
+                </ul>
+              </div>
+
+              @if (bulkModalError(); as modalErr) {
+                <div role="alert" class="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                  {{ modalErr }}
+                </div>
+              }
+
+              <form [formGroup]="bulkForm" (ngSubmit)="onSubmitBulkPayment(target)" class="mt-4 space-y-3" novalidate>
+                <div>
+                  <div class="flex items-center justify-between">
+                    <label for="bulk_amount" class="block text-xs font-medium text-stone-700">
+                      Monto a pagar ({{ target.currency }})
+                    </label>
+                    <button
+                      type="button"
+                      (click)="fillBulkTotal()"
+                      class="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      Usar total ({{ bulkTotalAvailable().toFixed(2) }})
+                    </button>
+                  </div>
+                  <input
+                    id="bulk_amount"
+                    type="text"
+                    inputmode="decimal"
+                    appDecimalInput
+                    formControlName="amount"
+                    placeholder="0.00"
+                    class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm tabular-nums text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  />
+                  <p class="mt-1 text-[11px] text-stone-500">
+                    Si ingresas un monto menor al total, se aplicará primero a las deudas más antiguas.
+                  </p>
+                </div>
+
+                <div>
+                  <label for="bulk_method" class="block text-xs font-medium text-stone-700">
+                    Método de pago
+                  </label>
+                  <select
+                    id="bulk_method"
+                    formControlName="payment_method"
+                    class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  >
+                    <option value="transfer">Transferencia</option>
+                    <option value="cash">Efectivo</option>
+                    <option value="other">Otro</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label for="bulk_note" class="block text-xs font-medium text-stone-700">
+                    Nota (opcional)
+                  </label>
+                  <input
+                    id="bulk_note"
+                    type="text"
+                    formControlName="note"
+                    maxlength="300"
+                    placeholder="Ej. Pago total de deudas"
+                    class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  />
+                </div>
+
+                <div class="pt-1 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                  <button
+                    type="button"
+                    (click)="closeBulkPaymentModal()"
+                    [disabled]="submittingBulk()"
+                    class="inline-flex min-h-10 items-center justify-center rounded-xl border border-stone-300 px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    [disabled]="submittingBulk()"
+                    class="inline-flex min-h-10 items-center justify-center rounded-xl bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
+                  >
+                    {{
+                      submittingBulk()
+                        ? 'Registrando…'
+                        : target.direction === 'i_owe'
+                          ? 'Enviar pago masivo'
+                          : 'Registrar cobro masivo'
+                    }}
+                  </button>
+                </div>
+              </form>
+            }
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -533,6 +767,7 @@ export class DashboardPageComponent implements OnInit {
   protected readonly authService = inject(AuthService);
   protected readonly privacyService = inject(PrivacyService);
   private readonly financeService = inject(FinanceService);
+  private readonly fb = inject(FormBuilder);
 
   protected readonly loading = signal(true);
   protected readonly dashboard = signal<DashboardResponse | null>(null);
@@ -543,8 +778,31 @@ export class DashboardPageComponent implements OnInit {
   protected readonly confirmingId = signal<string | null>(null);
   protected readonly rejectingId = signal<string | null>(null);
   protected readonly processingId = signal<string | null>(null);
+  protected readonly confirmingAllPending = signal(false);
+  protected readonly confirmingBulkPending = signal(false);
   protected readonly rejectionNote = signal('');
   protected readonly peopleFilter = signal<'all' | 'owed_to_me' | 'i_owe'>('all');
+
+  protected readonly bulkModal = signal<BulkPaymentTarget | null>(null);
+  protected readonly loadingBulkDebts = signal(false);
+  protected readonly bulkDebts = signal<DebtItem[]>([]);
+  protected readonly submittingBulk = signal(false);
+  protected readonly bulkModalError = signal<string | null>(null);
+
+  protected readonly bulkForm = this.fb.nonNullable.group({
+    amount: ['', [Validators.required, Validators.pattern(/^\d+(\.\d{1,2})?$/)]],
+    payment_method: ['transfer' as 'cash' | 'transfer' | 'other', [Validators.required]],
+    note: ['', [Validators.maxLength(300)]],
+  });
+
+  protected readonly bulkEligibleDebts = computed(() =>
+    this.bulkDebts().filter((d) => this.availableForDebt(d) > 0),
+  );
+
+  protected readonly bulkTotalAvailable = computed(() => {
+    const sum = this.bulkEligibleDebts().reduce((acc, d) => acc + this.availableForDebt(d), 0);
+    return Math.round(sum * 100) / 100;
+  });
 
   protected readonly filteredPeopleBalances = computed(() => {
     const list = this.dashboard()?.people_balances ?? [];
@@ -584,6 +842,163 @@ export class DashboardPageComponent implements OnInit {
 
   protected canOffsetWith(person: PersonBalanceSummary): boolean {
     return this.asNumber(person.owed_to_me) > 0 && this.asNumber(person.i_owe) > 0;
+  }
+
+  protected hasPersonActions(person: PersonBalanceSummary): boolean {
+    return (
+      this.canOffsetWith(person) ||
+      this.asNumber(person.i_owe) > 0 ||
+      (person.is_guest_unlinked && this.asNumber(person.owed_to_me) > 0)
+    );
+  }
+
+  protected availableForDebt(debt: DebtItem): number {
+    const remaining = this.asNumber(debt.remaining_amount);
+    const pending = this.asNumber(debt.pending_amount);
+    return Math.max(0, Math.round((remaining - pending) * 100) / 100);
+  }
+
+  protected onEscapeKey(): void {
+    if (this.bulkModal() && !this.submittingBulk()) {
+      this.closeBulkPaymentModal();
+    }
+  }
+
+  protected openBulkPaymentModal(
+    person: PersonBalanceSummary,
+    direction: 'i_owe' | 'owed_to_me',
+    currency: string,
+  ): void {
+    const [kind, id] = person.person_key.split(':');
+    if ((kind !== 'user' && kind !== 'guest') || !id) {
+      return;
+    }
+
+    this.bulkModalError.set(null);
+    this.bulkDebts.set([]);
+    this.bulkModal.set({
+      person,
+      counterpartyKind: kind,
+      counterpartyId: id,
+      direction,
+      currency,
+    });
+    this.loadingBulkDebts.set(true);
+
+    this.financeService.getDebts({ direction, status: 'open' }).subscribe({
+      next: (res) => {
+        const matched = res.items.filter((d) => {
+          if (kind === 'user') {
+            return d.counterparty.user_id === id;
+          }
+          return d.counterparty.is_guest_unlinked && d.counterparty.guest_id === id;
+        });
+        this.bulkDebts.set(matched);
+        this.loadingBulkDebts.set(false);
+        const total = this.bulkTotalAvailable();
+        this.bulkForm.reset({
+          amount: total > 0 ? total.toFixed(2) : '',
+          payment_method: 'transfer',
+          note: '',
+        });
+      },
+      error: (err: unknown) => {
+        this.loadingBulkDebts.set(false);
+        this.bulkModalError.set(
+          this.extractError(err, 'No se pudieron cargar las deudas abiertas con esta persona.'),
+        );
+      },
+    });
+  }
+
+  protected closeBulkPaymentModal(): void {
+    if (this.submittingBulk()) {
+      return;
+    }
+    this.bulkModal.set(null);
+    this.bulkModalError.set(null);
+    this.bulkDebts.set([]);
+  }
+
+  protected fillBulkTotal(): void {
+    const total = this.bulkTotalAvailable();
+    if (total > 0) {
+      this.bulkForm.controls.amount.setValue(total.toFixed(2));
+    }
+  }
+
+  protected onSubmitBulkPayment(target: BulkPaymentTarget): void {
+    this.bulkModalError.set(null);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    if (this.bulkForm.invalid) {
+      this.bulkForm.markAllAsTouched();
+      this.bulkModalError.set('Ingresa un monto positivo válido (máx. 2 decimales).');
+      return;
+    }
+
+    const raw = this.bulkForm.getRawValue();
+    const numAmount = Number.parseFloat(raw.amount);
+    if (Number.isNaN(numAmount) || numAmount <= 0) {
+      this.bulkModalError.set('El monto debe ser mayor que cero.');
+      return;
+    }
+
+    this.submittingBulk.set(true);
+    this.financeService
+      .submitBulkPayment({
+        counterparty_kind: target.counterpartyKind,
+        counterparty_id: target.counterpartyId,
+        direction: target.direction,
+        payment_method: raw.payment_method,
+        amount: numAmount.toFixed(2),
+        note: raw.note.trim() || null,
+      })
+      .subscribe({
+        next: (res) => {
+          this.submittingBulk.set(false);
+          this.bulkModal.set(null);
+          this.bulkDebts.set([]);
+          this.feedback.set(
+            res.status === 'confirmed'
+              ? `Cobro masivo de ${res.currency} ${res.total_amount} registrado (${res.payments_count} ${res.payments_count === 1 ? 'deuda' : 'deudas'}).`
+              : `Pago masivo de ${res.currency} ${res.total_amount} enviado por confirmar en ${res.payments_count} ${res.payments_count === 1 ? 'deuda' : 'deudas'}.`,
+          );
+          this.loadAll();
+        },
+        error: (err: unknown) => {
+          this.submittingBulk.set(false);
+          this.bulkModalError.set(this.extractError(err, 'No se pudo registrar el pago masivo.'));
+        },
+      });
+  }
+
+  protected onConfirmAllPending(): void {
+    const ids = this.pendingConfirmations().map((p) => p.payment_id);
+    if (ids.length === 0) {
+      return;
+    }
+
+    this.confirmingBulkPending.set(true);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    this.financeService.confirmBulkPayments(ids).subscribe({
+      next: (res) => {
+        this.confirmingBulkPending.set(false);
+        this.confirmingAllPending.set(false);
+        this.feedback.set(
+          `Se confirmaron ${res.confirmed_count} abonos por ${res.currency} ${res.total_amount} (${res.settled_debts_count} ${res.settled_debts_count === 1 ? 'deuda saldada' : 'deudas saldadas'}).`,
+        );
+        this.loadAll();
+      },
+      error: (err: unknown) => {
+        this.confirmingBulkPending.set(false);
+        this.confirmingAllPending.set(false);
+        this.error.set(this.extractError(err, 'No se pudieron confirmar los abonos pendientes.'));
+      },
+    });
   }
 
   protected offsetQueryParams(person: PersonBalanceSummary): Record<string, string> {
