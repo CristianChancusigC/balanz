@@ -3,6 +3,9 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import {
+  BulkConfirmPaymentsResponse,
+  BulkPaymentResponse,
+  CreateBulkPaymentPayload,
   CreateGroupExpensePayload,
   CreateIndividualExpensePayload,
   CreateOffsetRequest,
@@ -148,6 +151,16 @@ export class FinanceService {
 
   getPendingConfirmations(): Observable<PendingConfirmationListResponse> {
     return this.http.get<PendingConfirmationListResponse>('/api/payments/pending-confirmations');
+  }
+
+  submitBulkPayment(payload: CreateBulkPaymentPayload): Observable<BulkPaymentResponse> {
+    return this.http.post<BulkPaymentResponse>('/api/payments/bulk', payload);
+  }
+
+  confirmBulkPayments(paymentIds: string[]): Observable<BulkConfirmPaymentsResponse> {
+    return this.http.post<BulkConfirmPaymentsResponse>('/api/payments/confirm-bulk', {
+      payment_ids: paymentIds,
+    });
   }
 
   getHistory(filters?: {

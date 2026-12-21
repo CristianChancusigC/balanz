@@ -72,6 +72,7 @@ def _create_individual_debt(
     debtor_id: str,
     amount: str = "20.00",
     title: str = "Cena",
+    expense_date: str = "2026-12-08",
 ) -> str:
     _login(client, creditor.username)
     res = client.post(
@@ -79,7 +80,7 @@ def _create_individual_debt(
         json={
             "title": title,
             "amount": amount,
-            "expense_date": "2026-12-08",
+            "expense_date": expense_date,
             "counterparty_type": debtor_type,
             "counterparty_id": debtor_id,
             "payer": "me",
@@ -324,3 +325,142 @@ def test_creditor_can_record_traceable_external_payment_for_unlinked_guest(
     assert pay2.status_code == 201
     assert pay2.json()["debt"]["status"] == "settled"
     assert pay2.json()["debt"]["remaining_amount"] == "0.00"
+
+
+def test_bulk_payment_across_multiple_debts_and_bulk_confirmation(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    creditor = _seed_user(db_session, display_name="Karen")
+    debtor = _seed_user(db_session, display_name="Cristian")
+
+    # 6 debts totaling USD 23.50 (3.50 + 4.00 + 5.00 + 2.50 + 4.50 + 4.00 = 23.50)
+    amounts = ["3.50", "4.00", "5.00", "2.50", "4.50", "4.00"]
+    debt_ids = [
+        _create_individual_debt(
+            client,
+            creditor=creditor,
+            debtor_type="user",
+            debtor_id=str(debtor.id),
+            amount=amt,
+            title=f"Gasto {idx + 1}",
+        )
+        for idx, amt in enumerate(amounts)
+    ]
+
+    _login(client, debtor.username)
+
+    # Overpayment rejected -> 409
+    assert (
+        client.post(
+            "/api/payments/bulk",
+            json={
+                "counterparty_kind": "user",
+                "counterparty_id": str(creditor.id),
+                "payment_method": "transfer",
+                "amount": "24.00",
+            },
+        ).status_code
+        == 409
+    )
+
+    # Total bulk payment of USD 23.50 creates 6 pending payments atomically
+    bulk_res = client.post(
+        "/api/payments/bulk",
+        json={
+            "counterparty_kind": "user",
+            "counterparty_id": str(creditor.id),
+            "payment_method": "transfer",
+            "note": "Pago total de las 6 deudas",
+        },
+    )
+    assert bulk_res.status_code == 201
+    bulk_data = bulk_res.json()
+    assert bulk_data["total_amount"] == "23.50"
+    assert bulk_data["payments_count"] == 6
+    assert bulk_data["status"] == "pending"
+    assert bulk_data["settled_debts_count"] == 0
+    payment_ids = [item["payment_id"] for item in bulk_data["items"]]
+
+    # Trying to pay again while all 6 are pending -> 409
+    assert (
+        client.post(
+            "/api/payments/bulk",
+            json={
+                "counterparty_kind": "user",
+                "counterparty_id": str(creditor.id),
+                "payment_method": "cash",
+            },
+        ).status_code
+        == 409
+    )
+
+    # Debtor cannot bulk-confirm their own payments -> 403
+    assert (
+        client.post("/api/payments/confirm-bulk", json={"payment_ids": payment_ids}).status_code
+        == 403
+    )
+
+    # Creditor bulk-confirms all 6 pending payments at once -> all 6 debts settled!
+    _login(client, creditor.username)
+    confirm_res = client.post("/api/payments/confirm-bulk", json={"payment_ids": payment_ids})
+    assert confirm_res.status_code == 200
+    c_data = confirm_res.json()
+    assert c_data["confirmed_count"] == 6
+    assert c_data["settled_debts_count"] == 6
+    assert c_data["total_amount"] == "23.50"
+
+    for d_id in debt_ids:
+        detail = client.get(f"/api/debts/{d_id}").json()
+        assert detail["status"] == "settled"
+        assert detail["remaining_amount"] == "0.00"
+
+
+def test_bulk_payment_partial_fifo_and_unlinked_guest_collection(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    creditor = _seed_user(db_session, display_name="Cristian")
+    _login(client, creditor.username)
+    guest_id = client.post("/api/guests", json={"display_name": "Mateo Invitado"}).json()["id"]
+
+    d1 = _create_individual_debt(
+        client,
+        creditor=creditor,
+        debtor_type="guest",
+        debtor_id=guest_id,
+        amount="10.00",
+        title="Primera deuda",
+        expense_date="2026-12-01",
+    )
+    d2 = _create_individual_debt(
+        client,
+        creditor=creditor,
+        debtor_type="guest",
+        debtor_id=guest_id,
+        amount="15.00",
+        title="Segunda deuda",
+        expense_date="2026-12-10",
+    )
+
+    # Creditor collects USD 14.00 -> settles d1 (10.00) and applies 4.00 to d2 (remaining 11.00)
+    res = client.post(
+        "/api/payments/bulk",
+        json={
+            "counterparty_kind": "guest",
+            "counterparty_id": guest_id,
+            "direction": "owed_to_me",
+            "payment_method": "cash",
+            "amount": "14.00",
+            "note": "Abono parcial grupal",
+        },
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["status"] == "confirmed"
+    assert data["payments_count"] == 2
+    assert data["settled_debts_count"] == 1
+    assert client.get(f"/api/debts/{d1}").json()["status"] == "settled"
+    d2_detail = client.get(f"/api/debts/{d2}").json()
+    assert d2_detail["status"] == "open"
+    assert d2_detail["remaining_amount"] == "11.00"

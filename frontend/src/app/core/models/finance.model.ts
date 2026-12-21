@@ -233,6 +233,40 @@ export interface PaymentMutationResponse {
   debt: DebtDetail;
 }
 
+export interface CreateBulkPaymentPayload {
+  counterparty_kind: 'user' | 'guest';
+  counterparty_id: string;
+  direction?: 'i_owe' | 'owed_to_me';
+  payment_method: 'cash' | 'transfer' | 'other';
+  amount?: string | null;
+  note?: string | null;
+  debt_ids?: string[] | null;
+}
+
+export interface BulkPaymentAllocatedItem {
+  debt_id: string;
+  expense_title: string;
+  payment_id: string;
+  amount: string;
+  debt_status: DebtStatus;
+}
+
+export interface BulkPaymentResponse {
+  total_amount: string;
+  currency: string;
+  payments_count: number;
+  settled_debts_count: number;
+  status: PaymentStatus;
+  items: BulkPaymentAllocatedItem[];
+}
+
+export interface BulkConfirmPaymentsResponse {
+  confirmed_count: number;
+  settled_debts_count: number;
+  total_amount: string;
+  currency: string;
+}
+
 export interface PendingConfirmationItem {
   payment_id: string;
   debt_id: string;
