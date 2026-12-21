@@ -357,6 +357,30 @@ Rechaza un abono `pending` (solo el acreedor registrado). No modifica el saldo p
 - **200 OK:** `{"payment": PaymentSummaryResponse, "debt": DebtDetailResponse}`.
 - **403 Forbidden / 404 Not Found / 409 Conflict:** mismas garantías de permisos y doble procesamiento.
 
+### `POST /api/payments/bulk`
+Registra de forma atómica un **pago masivo** que distribuye el monto (o el 100 % del saldo disponible si se omite `amount`) en orden FIFO entre todas las deudas abiertas con una misma persona, bloqueando las filas de `debts` en orden determinista (`FOR UPDATE`). Requiere CSRF same-origin.
+
+- **Body:**
+  ```json
+  {
+    "counterparty_kind": "user",
+    "counterparty_id": "uuid",
+    "direction": "i_owe",
+    "payment_method": "transfer",
+    "amount": "23.50",
+    "note": "Pago total de deudas"
+  }
+  ```
+- **201 Created:** `BulkPaymentResponse` (`total_amount`, `currency`, `payments_count`, `settled_debts_count`, `status`, `items[]`).
+- **403 Forbidden:** intento de registrar cobro directo (`direction = "owed_to_me"`) sobre una cuenta registrada (solo permitido para invitados sin cuenta).
+- **409 Conflict:** sin deudas abiertas disponibles o monto superior al cupo acumulado disponible.
+
+### `POST /api/payments/confirm-bulk`
+Confirma de forma atómica múltiples abonos `pending` del acreedor autenticado (ideal tras recibir un pago masivo), saldando automáticamente las deudas que lleguen a `0.00`. Requiere CSRF same-origin.
+
+- **Body:** `{"payment_ids": ["uuid-1", "uuid-2"]}`.
+- **200 OK:** `{"confirmed_count": 2, "settled_debts_count": 2, "total_amount": "23.50", "currency": "USD"}`.
+
 ---
 
 ## Salidas grupales

@@ -144,4 +144,207 @@ describe('DashboardPageComponent', () => {
         ?.textContent ?? '';
     expect(visibleSummaryText).toContain('USD 15.00');
   });
+
+  it('submits a bulk payment from person card modal and confirms multiple pending payments at once', async () => {
+    const fixture = TestBed.createComponent(DashboardPageComponent);
+    fixture.detectChanges();
+
+    const flushDashboard = (pendingCount = 2) => {
+      httpMock.expectOne('/api/dashboard').flush({
+        currency: 'USD',
+        owed_to_me_total: '0.00',
+        i_owe_total: '23.50',
+        net_balance: '-23.50',
+        pending_confirmations_count: pendingCount,
+        open_debts_count: 2,
+        recent_debts: [],
+        people_balances: [
+          {
+            person_key: 'user:u-9',
+            display_name: 'Karen',
+            is_guest_unlinked: false,
+            owed_to_me: '0.00',
+            i_owe: '23.50',
+            net_balance: '-23.50',
+            open_debts_count: 2,
+          },
+        ],
+      });
+      httpMock.expectOne('/api/payments/pending-confirmations').flush({
+        items:
+          pendingCount === 0
+            ? []
+            : [
+                {
+                  payment_id: 'pay-1',
+                  debt_id: 'd-10',
+                  expense_id: 'e-10',
+                  expense_title: 'Café',
+                  currency: 'USD',
+                  amount: '5.00',
+                  payment_method: 'transfer',
+                  note: null,
+                  submitted_by: 'u-5',
+                  submitted_by_name: 'David',
+                  debtor_name: 'David',
+                  debt_original_amount: '5.00',
+                  debt_remaining_amount: '5.00',
+                  created_at: '2026-12-21T12:00:00Z',
+                },
+                {
+                  payment_id: 'pay-2',
+                  debt_id: 'd-11',
+                  expense_id: 'e-11',
+                  expense_title: 'Cena',
+                  currency: 'USD',
+                  amount: '10.00',
+                  payment_method: 'transfer',
+                  note: null,
+                  submitted_by: 'u-5',
+                  submitted_by_name: 'David',
+                  debtor_name: 'David',
+                  debt_original_amount: '10.00',
+                  debt_remaining_amount: '10.00',
+                  created_at: '2026-12-21T12:05:00Z',
+                },
+              ],
+        total: pendingCount,
+      });
+      httpMock.expectOne('/api/offsets/pending-confirmations').flush({ items: [], total: 0 });
+    };
+
+    flushDashboard(2);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      openBulkPaymentModal: (
+        p: {
+          person_key: string;
+          display_name: string;
+          is_guest_unlinked: boolean;
+          owed_to_me: string;
+          i_owe: string;
+          net_balance: string;
+          open_debts_count: number;
+        },
+        dir: 'i_owe' | 'owed_to_me',
+        curr: string,
+      ) => void;
+      bulkModal: () => unknown;
+      onSubmitBulkPayment: (t: unknown) => void;
+      onConfirmAllPending: () => void;
+    };
+
+    comp.openBulkPaymentModal(
+      {
+        person_key: 'user:u-9',
+        display_name: 'Karen',
+        is_guest_unlinked: false,
+        owed_to_me: '0.00',
+        i_owe: '23.50',
+        net_balance: '-23.50',
+        open_debts_count: 2,
+      },
+      'i_owe',
+      'USD',
+    );
+
+    httpMock.expectOne('/api/debts?direction=i_owe&status=open').flush({
+      items: [
+        {
+          id: 'd-1',
+          expense_id: 'e-1',
+          expense_title: 'Almuerzo 1',
+          expense_type: 'individual',
+          expense_date: '2026-12-10',
+          currency: 'USD',
+          direction: 'i_owe',
+          counterparty: {
+            participant_id: 'p-9',
+            kind: 'user',
+            user_id: 'u-9',
+            guest_id: null,
+            display_name: 'Karen',
+            current_display_name: 'Karen',
+            is_guest_unlinked: false,
+          },
+          original_amount: '10.00',
+          confirmed_paid: '0.00',
+          pending_amount: '0.00',
+          remaining_amount: '10.00',
+          status: 'open',
+          can_cancel_expense: false,
+          created_at: '2026-12-10T10:00:00Z',
+          settled_at: null,
+        },
+        {
+          id: 'd-2',
+          expense_id: 'e-2',
+          expense_title: 'Almuerzo 2',
+          expense_type: 'individual',
+          expense_date: '2026-12-11',
+          currency: 'USD',
+          direction: 'i_owe',
+          counterparty: {
+            participant_id: 'p-9b',
+            kind: 'user',
+            user_id: 'u-9',
+            guest_id: null,
+            display_name: 'Karen',
+            current_display_name: 'Karen',
+            is_guest_unlinked: false,
+          },
+          original_amount: '13.50',
+          confirmed_paid: '0.00',
+          pending_amount: '0.00',
+          remaining_amount: '13.50',
+          status: 'open',
+          can_cancel_expense: false,
+          created_at: '2026-12-11T10:00:00Z',
+          settled_at: null,
+        },
+      ],
+      total: 2,
+    });
+    fixture.detectChanges();
+
+    comp.onSubmitBulkPayment(comp.bulkModal());
+    const bulkReq = httpMock.expectOne('/api/payments/bulk');
+    expect(bulkReq.request.method).toBe('POST');
+    expect(bulkReq.request.body).toEqual({
+      counterparty_kind: 'user',
+      counterparty_id: 'u-9',
+      direction: 'i_owe',
+      payment_method: 'transfer',
+      amount: '23.50',
+      note: null,
+    });
+    bulkReq.flush({
+      total_amount: '23.50',
+      currency: 'USD',
+      payments_count: 2,
+      settled_debts_count: 0,
+      status: 'pending',
+      items: [],
+    });
+    flushDashboard(2);
+    fixture.detectChanges();
+
+    // Bulk confirm pending payments
+    comp.onConfirmAllPending();
+    const confirmAllReq = httpMock.expectOne('/api/payments/confirm-bulk');
+    expect(confirmAllReq.request.method).toBe('POST');
+    expect(confirmAllReq.request.body).toEqual({ payment_ids: ['pay-1', 'pay-2'] });
+    confirmAllReq.flush({
+      confirmed_count: 2,
+      settled_debts_count: 2,
+      total_amount: '15.00',
+      currency: 'USD',
+    });
+    flushDashboard(0);
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Se confirmaron 2 abonos');
+  });
 });

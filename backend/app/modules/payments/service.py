@@ -16,6 +16,10 @@ from app.modules.expenses.models import Expense, ExpenseParticipant
 from app.modules.guests.models import Guest
 from app.modules.payments.models import Payment, PaymentStatus
 from app.modules.payments.schemas import (
+    BulkConfirmPaymentsResponse,
+    BulkPaymentAllocatedItem,
+    BulkPaymentResponse,
+    CreateBulkPaymentRequest,
     CreatePaymentRequest,
     PaymentMutationResponse,
     PendingConfirmationItem,
@@ -423,3 +427,288 @@ def list_pending_confirmations(
             )
         )
     return items
+
+
+def _participant_matches_counterparty(
+    ep: ExpenseParticipant,
+    *,
+    counterparty_kind: str,
+    counterparty_id: UUID,
+) -> bool:
+    eff_uid = effective_user_id(ep)
+    if counterparty_kind == "user":
+        return eff_uid == counterparty_id
+    return eff_uid is None and ep.guest_id == counterparty_id
+
+
+def submit_bulk_payment(
+    db: Session,
+    *,
+    current_user: Profile,
+    payload: CreateBulkPaymentRequest,
+) -> BulkPaymentResponse:
+    linked_guest_ids = select(Guest.id).where(Guest.linked_user_id == current_user.id)
+    debtor_ep = aliased(ExpenseParticipant)
+    creditor_ep = aliased(ExpenseParticipant)
+
+    if payload.direction == "i_owe":
+        my_side_filter = or_(
+            debtor_ep.user_id == current_user.id,
+            debtor_ep.guest_id.in_(linked_guest_ids),
+        )
+    else:
+        if payload.counterparty_kind != "guest":
+            raise PaymentActionForbiddenError(
+                "Solo puedes registrar cobros masivos directos para invitados sin cuenta"
+            )
+        my_side_filter = or_(
+            creditor_ep.user_id == current_user.id,
+            creditor_ep.guest_id.in_(linked_guest_ids),
+        )
+
+    candidate_stmt = (
+        select(Debt)
+        .join(Expense, Debt.expense_id == Expense.id)
+        .join(debtor_ep, Debt.debtor_participant_id == debtor_ep.id)
+        .join(creditor_ep, Debt.creditor_participant_id == creditor_ep.id)
+        .where(Debt.status == DebtStatus.OPEN.value, my_side_filter)
+        .options(
+            joinedload(Debt.expense),
+            joinedload(Debt.debtor_participant).joinedload(ExpenseParticipant.guest),
+            joinedload(Debt.creditor_participant).joinedload(ExpenseParticipant.guest),
+        )
+        .order_by(Expense.expense_date.asc(), Debt.created_at.asc(), Debt.id.asc())
+    )
+    if payload.debt_ids:
+        candidate_stmt = candidate_stmt.where(Debt.id.in_(payload.debt_ids))
+
+    candidates = list(db.execute(candidate_stmt).scalars().unique().all())
+    matching_ids: list[UUID] = []
+    for debt in candidates:
+        counterparty_ep = (
+            debt.creditor_participant
+            if payload.direction == "i_owe"
+            else debt.debtor_participant
+        )
+        if _participant_matches_counterparty(
+            counterparty_ep,
+            counterparty_kind=payload.counterparty_kind,
+            counterparty_id=payload.counterparty_id,
+        ):
+            matching_ids.append(debt.id)
+
+    if not matching_ids:
+        raise PaymentStateConflictError(
+            "No hay deudas abiertas disponibles con esta persona para registrar un pago masivo"
+        )
+
+    # Lock all matching debt rows in deterministic UUID order to prevent deadlocks and overpayments.
+    locked_ids = list(
+        db.execute(
+            select(Debt.id)
+            .where(Debt.id.in_(sorted(matching_ids)))
+            .order_by(Debt.id.asc())
+            .with_for_update()
+        )
+        .scalars()
+        .all()
+    )
+    locked_debts = list(
+        db.execute(
+            select(Debt)
+            .join(Expense, Debt.expense_id == Expense.id)
+            .where(Debt.id.in_(locked_ids), Debt.status == DebtStatus.OPEN.value)
+            .options(
+                joinedload(Debt.expense),
+                joinedload(Debt.debtor_participant).joinedload(ExpenseParticipant.guest),
+                joinedload(Debt.creditor_participant).joinedload(ExpenseParticipant.guest),
+            )
+            .order_by(Expense.expense_date.asc(), Debt.created_at.asc(), Debt.id.asc())
+        )
+        .scalars()
+        .unique()
+        .all()
+    )
+
+    eligible: list[tuple[Debt, Decimal, Decimal]] = []
+    total_available = ZERO
+    currency = "USD"
+    for debt in locked_debts:
+        original = _quantize(debt.original_amount)
+        confirmed_paid, pending_sum = _debt_payment_sums(db, debt_id=debt.id)
+        available = max(ZERO, _quantize(original - confirmed_paid - pending_sum))
+        if available > ZERO:
+            eligible.append((debt, confirmed_paid, available))
+            total_available = _quantize(total_available + available)
+            currency = debt.expense.currency.strip()
+
+    if not eligible or total_available <= ZERO:
+        raise PaymentStateConflictError(
+            "No hay saldo disponible por pagar con esta persona (puede que ya tengas abonos por confirmar)"
+        )
+
+    target_total = _quantize(payload.amount) if payload.amount is not None else total_available
+    if target_total > total_available:
+        raise PaymentStateConflictError(
+            f"El monto excede el saldo disponible acumulado ({currency} {total_available:.2f})"
+        )
+
+    is_external_guest_collection = payload.direction == "owed_to_me"
+    now = datetime.now(UTC)
+    remaining_to_allocate = target_total
+    created_pairs: list[tuple[Debt, Payment]] = []
+    settled_count = 0
+
+    for debt, confirmed_paid, available in eligible:
+        if remaining_to_allocate <= ZERO:
+            break
+        alloc = min(remaining_to_allocate, available)
+        if alloc <= ZERO:
+            continue
+
+        if is_external_guest_collection:
+            payment = Payment(
+                debt_id=debt.id,
+                submitted_by=current_user.id,
+                amount=alloc,
+                payment_method=payload.payment_method,
+                note=payload.note,
+                status=PaymentStatus.CONFIRMED.value,
+                confirmed_by=current_user.id,
+                confirmed_at=now,
+            )
+            db.add(payment)
+            if _quantize(confirmed_paid + alloc) == _quantize(debt.original_amount):
+                debt.status = DebtStatus.SETTLED.value
+                debt.settled_at = now
+                settled_count += 1
+        else:
+            payment = Payment(
+                debt_id=debt.id,
+                submitted_by=current_user.id,
+                amount=alloc,
+                payment_method=payload.payment_method,
+                note=payload.note,
+                status=PaymentStatus.PENDING.value,
+            )
+            db.add(payment)
+
+        created_pairs.append((debt, payment))
+        remaining_to_allocate = _quantize(remaining_to_allocate - alloc)
+
+    db.commit()
+    for _debt, payment in created_pairs:
+        db.refresh(payment)
+
+    return BulkPaymentResponse(
+        total_amount=target_total,
+        currency=currency,
+        payments_count=len(created_pairs),
+        settled_debts_count=settled_count,
+        status=PaymentStatus.CONFIRMED.value
+        if is_external_guest_collection
+        else PaymentStatus.PENDING.value,
+        items=[
+            BulkPaymentAllocatedItem(
+                debt_id=debt.id,
+                expense_title=debt.expense.title,
+                payment_id=payment.id,
+                amount=_quantize(payment.amount),
+                debt_status=debt.status,
+            )
+            for debt, payment in created_pairs
+        ],
+    )
+
+
+def confirm_bulk_payments(
+    db: Session,
+    *,
+    current_user: Profile,
+    payment_ids: list[UUID],
+) -> BulkConfirmPaymentsResponse:
+    unique_ids = list(dict.fromkeys(payment_ids))
+    payments = list(
+        db.execute(select(Payment).where(Payment.id.in_(unique_ids))).scalars().all()
+    )
+    if len(payments) != len(unique_ids):
+        raise PaymentResourceNotFoundError("Uno o más abonos no fueron encontrados")
+
+    debt_ids = sorted({p.debt_id for p in payments})
+    db.execute(
+        select(Debt.id).where(Debt.id.in_(debt_ids)).order_by(Debt.id.asc()).with_for_update()
+    ).all()
+
+    debts_by_id = {
+        d.id: d
+        for d in db.execute(
+            select(Debt)
+            .where(Debt.id.in_(debt_ids))
+            .options(
+                joinedload(Debt.expense),
+                joinedload(Debt.debtor_participant).joinedload(ExpenseParticipant.guest),
+                joinedload(Debt.creditor_participant).joinedload(ExpenseParticipant.guest),
+            )
+        )
+        .scalars()
+        .unique()
+        .all()
+    }
+
+    now = datetime.now(UTC)
+    confirmed_by_debt: dict[UUID, Decimal] = {}
+    for d_id in debt_ids:
+        confirmed_paid, _pending = _debt_payment_sums(db, debt_id=d_id)
+        confirmed_by_debt[d_id] = confirmed_paid
+
+    total_confirmed = ZERO
+    settled_count = 0
+    currency = "USD"
+
+    for payment in payments:
+        db.refresh(payment)
+        debt = debts_by_id.get(payment.debt_id)
+        if debt is None:
+            raise PaymentResourceNotFoundError("Abono no encontrado")
+
+        creditor_uid = effective_user_id(debt.creditor_participant)
+        debtor_uid = effective_user_id(debt.debtor_participant)
+        if current_user.id != creditor_uid:
+            if current_user.id == debtor_uid:
+                raise PaymentActionForbiddenError("Solo el acreedor puede confirmar estos abonos")
+            raise PaymentResourceNotFoundError("Abono no encontrado")
+
+        if payment.offset_id is not None:
+            raise PaymentStateConflictError(
+                "Uno de los abonos pertenece a un cuadre de cuentas; confírmalo desde el cuadre"
+            )
+        if payment.status != PaymentStatus.PENDING.value:
+            raise PaymentStateConflictError("Uno o más abonos ya fueron procesados")
+        if debt.status != DebtStatus.OPEN.value:
+            raise PaymentStateConflictError("Una de las deudas ya no está abierta")
+
+        original = _quantize(debt.original_amount)
+        already_confirmed = confirmed_by_debt[debt.id]
+        pay_amount = _quantize(payment.amount)
+        if _quantize(already_confirmed + pay_amount) > original:
+            raise PaymentStateConflictError("El abono excede el saldo pendiente disponible")
+
+        payment.status = PaymentStatus.CONFIRMED.value
+        payment.confirmed_by = current_user.id
+        payment.confirmed_at = now
+        confirmed_by_debt[debt.id] = _quantize(already_confirmed + pay_amount)
+        total_confirmed = _quantize(total_confirmed + pay_amount)
+        currency = debt.expense.currency.strip()
+
+        if confirmed_by_debt[debt.id] == original:
+            debt.status = DebtStatus.SETTLED.value
+            debt.settled_at = now
+            settled_count += 1
+
+    db.commit()
+    return BulkConfirmPaymentsResponse(
+        confirmed_count=len(payments),
+        settled_debts_count=settled_count,
+        total_amount=total_confirmed,
+        currency=currency,
+    )
