@@ -1,11 +1,13 @@
-import { Component, HostListener, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, HostListener, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink],
   template: `
     <div class="min-h-dvh bg-stone-50 text-stone-900 md:flex">
       <!-- Sidebar escritorio -->
@@ -29,6 +31,9 @@ import { AuthService } from '../../core/services/auth.service';
         <a
           routerLink="/expenses/new"
           class="mt-6 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-3 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-900"
+          [class.ring-2]="isRouteActive('/expenses/new')"
+          [class.ring-emerald-500]="isRouteActive('/expenses/new')"
+          [attr.aria-current]="isRouteActive('/expenses/new') ? 'page' : null"
         >
           <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" />
@@ -39,8 +44,8 @@ import { AuthService } from '../../core/services/auth.service';
         <nav class="mt-5 flex-1 space-y-1" aria-label="Navegación principal">
           <a
             routerLink="/dashboard"
-            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            [attr.aria-current]="isRouteActive('/dashboard') ? 'page' : null"
+            [class]="sidebarLinkClass('/dashboard')"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
@@ -50,8 +55,8 @@ import { AuthService } from '../../core/services/auth.service';
 
           <a
             routerLink="/history"
-            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            [attr.aria-current]="isRouteActive('/history') ? 'page' : null"
+            [class]="sidebarLinkClass('/history')"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
@@ -61,8 +66,8 @@ import { AuthService } from '../../core/services/auth.service';
 
           <a
             routerLink="/stats"
-            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            [attr.aria-current]="isRouteActive('/stats') ? 'page' : null"
+            [class]="sidebarLinkClass('/stats')"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 16v-5m5 5V6m5 10v-8" />
@@ -72,8 +77,8 @@ import { AuthService } from '../../core/services/auth.service';
 
           <a
             routerLink="/offsets"
-            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            [attr.aria-current]="isRouteActive('/offsets') ? 'page' : null"
+            [class]="sidebarLinkClass('/offsets')"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4 4 4m6 0v12m0 0 4-4m-4 4-4-4" />
@@ -83,8 +88,8 @@ import { AuthService } from '../../core/services/auth.service';
 
           <a
             routerLink="/recurring"
-            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            [attr.aria-current]="isRouteActive('/recurring') ? 'page' : null"
+            [class]="sidebarLinkClass('/recurring')"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0 1 13.66-5.66L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.66 5.66L4 15.5M4 20v-4.5h4.5" />
@@ -94,8 +99,8 @@ import { AuthService } from '../../core/services/auth.service';
 
           <a
             routerLink="/calculator"
-            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            [attr.aria-current]="isRouteActive('/calculator') ? 'page' : null"
+            [class]="sidebarLinkClass('/calculator')"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <rect x="4" y="3" width="16" height="18" rx="2" />
@@ -107,8 +112,8 @@ import { AuthService } from '../../core/services/auth.service';
           @if (authService.canManageUsers()) {
             <a
               routerLink="/admin/users"
-              routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-              class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+              [attr.aria-current]="isRouteActive('/admin') ? 'page' : null"
+              [class]="sidebarLinkClass('/admin')"
             >
               <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm6 10v-2a4 4 0 0 0-3-3.87m-1-12a4 4 0 0 1 0 7.75" />
@@ -119,8 +124,8 @@ import { AuthService } from '../../core/services/auth.service';
 
           <a
             routerLink="/profile"
-            routerLinkActive="bg-emerald-50 text-emerald-900 font-semibold"
-            class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-stone-700 transition hover:bg-stone-100"
+            [attr.aria-current]="isRouteActive('/profile') ? 'page' : null"
+            [class]="sidebarLinkClass('/profile')"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
@@ -166,8 +171,12 @@ import { AuthService } from '../../core/services/auth.service';
             @if (authService.canManageUsers()) {
               <a
                 routerLink="/admin/users"
-                routerLinkActive="bg-emerald-800 text-white"
-                class="inline-flex min-h-8 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900"
+                [attr.aria-current]="isRouteActive('/admin') ? 'page' : null"
+                [class]="
+                  isRouteActive('/admin')
+                    ? 'inline-flex min-h-8 items-center rounded-full border border-emerald-800 bg-emerald-800 px-3 text-xs font-semibold text-white'
+                    : 'inline-flex min-h-8 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900'
+                "
               >
                 {{ authService.isAdmin() ? 'Admin' : 'Gestor' }}
               </a>
@@ -220,11 +229,11 @@ import { AuthService } from '../../core/services/auth.service';
           <nav class="mt-3 space-y-2" aria-label="Herramientas adicionales">
             <a
               routerLink="/offsets"
-              routerLinkActive="border-emerald-300 bg-emerald-50"
+              [attr.aria-current]="isRouteActive('/offsets') ? 'page' : null"
               (click)="closeMobileMenu()"
-              class="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 transition hover:border-emerald-300"
+              [class]="sheetLinkClass('/offsets')"
             >
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4 4 4m6 0v12m0 0 4-4m-4 4-4-4" />
                 </svg>
@@ -233,15 +242,20 @@ import { AuthService } from '../../core/services/auth.service';
                 <span class="block text-sm font-semibold text-stone-900">Cuadrar cuentas</span>
                 <span class="block text-xs text-stone-500">Cruza deudas en ambos sentidos con una persona</span>
               </span>
+              @if (isRouteActive('/offsets')) {
+                <span class="shrink-0 rounded-full bg-emerald-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  Actual
+                </span>
+              }
             </a>
 
             <a
               routerLink="/recurring"
-              routerLinkActive="border-emerald-300 bg-emerald-50"
+              [attr.aria-current]="isRouteActive('/recurring') ? 'page' : null"
               (click)="closeMobileMenu()"
-              class="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 transition hover:border-emerald-300"
+              [class]="sheetLinkClass('/recurring')"
             >
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0 1 13.66-5.66L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.66 5.66L4 15.5M4 20v-4.5h4.5" />
                 </svg>
@@ -250,15 +264,20 @@ import { AuthService } from '../../core/services/auth.service';
                 <span class="block text-sm font-semibold text-stone-900">Gastos recurrentes</span>
                 <span class="block text-xs text-stone-500">Plantillas y borradores revisables</span>
               </span>
+              @if (isRouteActive('/recurring')) {
+                <span class="shrink-0 rounded-full bg-emerald-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  Actual
+                </span>
+              }
             </a>
 
             <a
               routerLink="/calculator"
-              routerLinkActive="border-emerald-300 bg-emerald-50"
+              [attr.aria-current]="isRouteActive('/calculator') ? 'page' : null"
               (click)="closeMobileMenu()"
-              class="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 transition hover:border-emerald-300"
+              [class]="sheetLinkClass('/calculator')"
             >
-              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+              <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
                   <rect x="4" y="3" width="16" height="18" rx="2" />
                   <path stroke-linecap="round" d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2" />
@@ -268,13 +287,18 @@ import { AuthService } from '../../core/services/auth.service';
                 <span class="block text-sm font-semibold text-stone-900">Calculadora privada</span>
                 <span class="block text-xs text-stone-500">Simulación local sin afectar tus deudas reales</span>
               </span>
+              @if (isRouteActive('/calculator')) {
+                <span class="shrink-0 rounded-full bg-emerald-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  Actual
+                </span>
+              }
             </a>
 
             <a
               routerLink="/profile"
-              routerLinkActive="border-emerald-300 bg-emerald-50"
+              [attr.aria-current]="isRouteActive('/profile') ? 'page' : null"
               (click)="closeMobileMenu()"
-              class="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 transition hover:border-emerald-300"
+              [class]="sheetLinkClass('/profile')"
             >
               <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-200/80 text-stone-700">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
@@ -285,16 +309,21 @@ import { AuthService } from '../../core/services/auth.service';
                 <span class="block text-sm font-semibold text-stone-900">Perfil y configuraciones</span>
                 <span class="block text-xs text-stone-500">Modo oscuro, privacidad de saldos y contraseña</span>
               </span>
+              @if (isRouteActive('/profile')) {
+                <span class="shrink-0 rounded-full bg-emerald-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  Actual
+                </span>
+              }
             </a>
 
             @if (authService.canManageUsers()) {
               <a
                 routerLink="/admin/users"
-                routerLinkActive="border-emerald-300 bg-emerald-50"
+                [attr.aria-current]="isRouteActive('/admin') ? 'page' : null"
                 (click)="closeMobileMenu()"
-                class="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 transition hover:border-emerald-300"
+                [class]="sheetLinkClass('/admin')"
               >
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-10a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm6 10v-2a4 4 0 0 0-3-3.87m-1-12a4 4 0 0 1 0 7.75" />
                   </svg>
@@ -305,6 +334,11 @@ import { AuthService } from '../../core/services/auth.service';
                   </span>
                   <span class="block text-xs text-stone-500">Gestión de usuarios e invitados</span>
                 </span>
+                @if (isRouteActive('/admin')) {
+                  <span class="shrink-0 rounded-full bg-emerald-800 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    Actual
+                  </span>
+                }
               </a>
             }
           </nav>
@@ -328,33 +362,47 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="mx-auto grid max-w-md grid-cols-5 items-center">
           <a
             routerLink="/dashboard"
-            routerLinkActive="text-emerald-800 font-semibold"
+            [attr.aria-current]="isRouteActive('/dashboard') ? 'page' : null"
             (click)="closeMobileMenu()"
-            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500"
+            [class]="mobileTabClass(isRouteActive('/dashboard'))"
           >
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
-            </svg>
+            @if (isRouteActive('/dashboard')) {
+              <span class="absolute top-0 h-0.5 w-8 rounded-full bg-emerald-700" aria-hidden="true"></span>
+            }
+            <span [class]="mobileIconPillClass(isRouteActive('/dashboard'))">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z" />
+              </svg>
+            </span>
             Inicio
           </a>
 
           <a
             routerLink="/history"
-            routerLinkActive="text-emerald-800 font-semibold"
+            [attr.aria-current]="isRouteActive('/history') ? 'page' : null"
             (click)="closeMobileMenu()"
-            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500"
+            [class]="mobileTabClass(isRouteActive('/history'))"
           >
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
-            </svg>
+            @if (isRouteActive('/history')) {
+              <span class="absolute top-0 h-0.5 w-8 rounded-full bg-emerald-700" aria-hidden="true"></span>
+            }
+            <span [class]="mobileIconPillClass(isRouteActive('/history'))">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+              </svg>
+            </span>
             Movimientos
           </a>
 
           <a
             routerLink="/expenses/new"
-            routerLinkActive="ring-2 ring-emerald-700/30"
+            [attr.aria-current]="isRouteActive('/expenses/new') ? 'page' : null"
             (click)="closeMobileMenu()"
-            class="mx-auto my-2 flex h-11 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white shadow-sm transition hover:bg-emerald-900"
+            [class]="
+              isRouteActive('/expenses/new')
+                ? 'mx-auto my-2 flex h-11 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white shadow-sm ring-2 ring-emerald-500 ring-offset-2 transition hover:bg-emerald-900'
+                : 'mx-auto my-2 flex h-11 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white shadow-sm transition hover:bg-emerald-900'
+            "
             aria-label="Registrar gasto"
           >
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
@@ -364,13 +412,18 @@ import { AuthService } from '../../core/services/auth.service';
 
           <a
             routerLink="/stats"
-            routerLinkActive="text-emerald-800 font-semibold"
+            [attr.aria-current]="isRouteActive('/stats') ? 'page' : null"
             (click)="closeMobileMenu()"
-            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500"
+            [class]="mobileTabClass(isRouteActive('/stats'))"
           >
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 16v-5m5 5V6m5 10v-8" />
-            </svg>
+            @if (isRouteActive('/stats')) {
+              <span class="absolute top-0 h-0.5 w-8 rounded-full bg-emerald-700" aria-hidden="true"></span>
+            }
+            <span [class]="mobileIconPillClass(isRouteActive('/stats'))">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 16v-5m5 5V6m5 10v-8" />
+              </svg>
+            </span>
             Estadísticas
           </a>
 
@@ -378,14 +431,18 @@ import { AuthService } from '../../core/services/auth.service';
             type="button"
             (click)="toggleMobileMenu()"
             [attr.aria-expanded]="mobileMenuOpen()"
+            [attr.aria-current]="isMoreRouteActive() ? 'page' : null"
             aria-label="Abrir más opciones"
-            [class.text-emerald-800]="mobileMenuOpen() || isMoreRouteActive()"
-            [class.font-semibold]="mobileMenuOpen() || isMoreRouteActive()"
-            class="flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] text-stone-500 cursor-pointer"
+            [class]="mobileTabClass(mobileMenuOpen() || isMoreRouteActive()) + ' cursor-pointer'"
           >
-            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
+            @if (mobileMenuOpen() || isMoreRouteActive()) {
+              <span class="absolute top-0 h-0.5 w-8 rounded-full bg-emerald-700" aria-hidden="true"></span>
+            }
+            <span [class]="mobileIconPillClass(mobileMenuOpen() || isMoreRouteActive())">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            </span>
             Más
           </button>
         </div>
@@ -398,6 +455,29 @@ export class AppShellComponent {
   private readonly router = inject(Router);
   protected readonly loggingOut = signal(false);
   protected readonly mobileMenuOpen = signal(false);
+  protected readonly currentUrl = signal(this.router.url);
+
+  protected readonly isMoreRouteActive = computed(() => {
+    const url = this.currentUrl();
+    return (
+      url.startsWith('/offsets') ||
+      url.startsWith('/recurring') ||
+      url.startsWith('/calculator') ||
+      url.startsWith('/profile') ||
+      url.startsWith('/admin')
+    );
+  });
+
+  constructor() {
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => {
+        this.currentUrl.set(event.urlAfterRedirects);
+      });
+  }
 
   @HostListener('document:keydown.escape')
   onEscapeKey(): void {
@@ -406,23 +486,41 @@ export class AppShellComponent {
     }
   }
 
+  protected isRouteActive(prefix: string): boolean {
+    const cleanUrl = this.currentUrl().split('?')[0].split('#')[0];
+    return cleanUrl === prefix || cleanUrl.startsWith(`${prefix}/`);
+  }
+
+  protected sidebarLinkClass(prefix: string): string {
+    const base = 'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition';
+    return this.isRouteActive(prefix)
+      ? `${base} bg-emerald-50 font-semibold text-emerald-700`
+      : `${base} text-stone-700 hover:bg-stone-100`;
+  }
+
+  protected sheetLinkClass(prefix: string): string {
+    const base = 'flex items-center gap-3 rounded-2xl border p-3 transition';
+    return this.isRouteActive(prefix)
+      ? `${base} border-emerald-600 bg-emerald-50`
+      : `${base} border-stone-200 bg-stone-50/70 hover:border-emerald-300`;
+  }
+
+  protected mobileTabClass(active: boolean): string {
+    const base = 'relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] transition';
+    return active ? `${base} font-semibold text-emerald-700` : `${base} font-medium text-stone-500`;
+  }
+
+  protected mobileIconPillClass(active: boolean): string {
+    const base = 'flex h-7 w-11 items-center justify-center rounded-full transition';
+    return active ? `${base} bg-emerald-100 text-emerald-700` : `${base} text-stone-500`;
+  }
+
   protected toggleMobileMenu(): void {
     this.mobileMenuOpen.update((open) => !open);
   }
 
   protected closeMobileMenu(): void {
     this.mobileMenuOpen.set(false);
-  }
-
-  protected isMoreRouteActive(): boolean {
-    const url = this.router.url;
-    return (
-      url.startsWith('/offsets') ||
-      url.startsWith('/recurring') ||
-      url.startsWith('/calculator') ||
-      url.startsWith('/profile') ||
-      url.startsWith('/admin')
-    );
   }
 
   protected onLogout(): void {
