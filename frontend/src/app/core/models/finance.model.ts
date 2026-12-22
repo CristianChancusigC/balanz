@@ -496,6 +496,8 @@ export interface OffsetDetail {
   resolved_at: string | null;
   owed_to_me_items: OffsetPaymentItem[];
   i_owe_items: OffsetPaymentItem[];
+  summary_before?: OffsetBalancePair | null;
+  summary_after?: OffsetBalancePair | null;
 }
 
 export interface OffsetListResponse {

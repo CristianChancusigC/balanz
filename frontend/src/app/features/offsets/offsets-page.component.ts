@@ -3,8 +3,10 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import {
+  OffsetBalancePair,
   OffsetCandidateSummary,
   OffsetDetail,
+  OffsetPaymentItem,
   OffsetPreviewResponse,
   OffsetStatus,
 } from '../../core/models/finance.model';
@@ -61,19 +63,14 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
 
           <div class="space-y-3">
             @for (off of pendingForMe(); track off.id) {
-              <article class="rounded-xl border border-amber-200/80 bg-white p-4 shadow-xs space-y-3">
+              <article class="rounded-xl border border-amber-200/80 bg-white p-4 shadow-xs space-y-3.5">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <div class="flex flex-wrap items-center gap-2">
-                      <p class="text-base font-bold tabular-nums text-stone-900">
-                        Cuadre de {{ off.total_amount | money: off.currency }}
-                      </p>
-                      <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                        Propuesto por {{ off.proposer_name }}
-                      </span>
-                    </div>
+                  <div class="space-y-1">
+                    <span class="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                      Propuesto por {{ off.proposer_name }}
+                    </span>
                     @if (off.note) {
-                      <p class="mt-1 text-xs text-stone-600">Nota: “{{ off.note }}”</p>
+                      <p class="text-xs text-stone-600">Nota: “{{ off.note }}”</p>
                     }
                   </div>
 
@@ -113,33 +110,134 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                   </div>
                 </div>
 
+                <!-- Resultado si confirma el cuadre -->
+                <div class="rounded-xl border border-stone-200 bg-stone-50 p-3.5 space-y-1">
+                  <p class="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                    Si confirmas este cuadre
+                  </p>
+
+                  @if (off.summary_after; as after) {
+                    @if (balanceOutcome(after) === 'owed_to_me') {
+                      <p class="text-base font-bold tabular-nums text-emerald-800">
+                        {{ off.proposer_name }} te deberá {{ after.owed_to_me | money: off.currency: false }}
+                      </p>
+                      <p class="text-xs text-stone-600">
+                        Tú quedarás al día · Se cruzan
+                        <strong class="font-semibold text-stone-800">
+                          {{ off.total_amount | money: off.currency: false }}
+                        </strong>
+                        de ambos lados.
+                      </p>
+                    } @else if (balanceOutcome(after) === 'i_owe') {
+                      <p class="text-base font-bold tabular-nums text-rose-700">
+                        Le deberás {{ after.i_owe | money: off.currency: false }} a {{ off.proposer_name }}
+                      </p>
+                      <p class="text-xs text-stone-600">
+                        {{ off.proposer_name }} quedará al día contigo · Se cruzan
+                        <strong class="font-semibold text-stone-800">
+                          {{ off.total_amount | money: off.currency: false }}
+                        </strong>
+                        de ambos lados.
+                      </p>
+                    } @else if (balanceOutcome(after) === 'even') {
+                      <p class="text-base font-bold text-emerald-800">Quedarán a mano</p>
+                      <p class="text-xs text-stone-600">
+                        Ninguno deberá nada · Se cruzan
+                        <strong class="font-semibold text-stone-800">
+                          {{ off.total_amount | money: off.currency: false }}
+                        </strong>
+                        de ambos lados.
+                      </p>
+                    } @else {
+                      <p class="text-base font-bold tabular-nums text-emerald-800">
+                        Se cruzarán {{ off.total_amount | money: off.currency: false }}
+                      </p>
+                      <p class="text-xs text-stone-600">
+                        {{ off.proposer_name }} te deberá
+                        <strong class="font-semibold text-emerald-800">
+                          {{ after.owed_to_me | money: off.currency: false }}
+                        </strong>
+                        y tú le deberás
+                        <strong class="font-semibold text-rose-700">
+                          {{ after.i_owe | money: off.currency: false }}
+                        </strong>.
+                      </p>
+                    }
+                  } @else {
+                    <p class="text-base font-bold tabular-nums text-stone-900">
+                      Se cruzarán {{ off.total_amount | money: off.currency: false }} de ambos lados
+                    </p>
+                  }
+                </div>
+
+                <!-- Deudas que se ajustan -->
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
-                  <div class="rounded-lg border border-stone-200 bg-stone-50 p-3">
-                    <p class="font-semibold text-emerald-800">Te deben (se descontará):</p>
-                    <ul class="mt-1.5 space-y-1">
-                      @for (it of off.owed_to_me_items; track it.payment_id) {
-                        <li class="flex items-center justify-between gap-2">
-                          <span class="truncate text-stone-700">{{ it.expense_title }}</span>
-                          <strong class="shrink-0 tabular-nums text-stone-900">
-                            {{ it.amount | money: off.currency }}
-                          </strong>
-                        </li>
-                      }
-                    </ul>
+                  <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 space-y-2">
+                    <p class="font-semibold text-emerald-800">
+                      De lo que te debe ({{ off.owed_to_me_items.length }})
+                    </p>
+                    @for (it of off.owed_to_me_items; track it.payment_id) {
+                      <div class="flex items-start justify-between gap-2 border-t border-stone-200/70 pt-2 first:border-t-0 first:pt-0">
+                        <div class="min-w-0">
+                          <p class="truncate font-medium text-stone-900">{{ it.expense_title }}</p>
+                          <p class="mt-0.5 text-[11px] tabular-nums text-stone-500">
+                            @if (willItemSettle(it)) {
+                              {{ it.debt_remaining_amount | money: off.currency: false }} →
+                              <strong class="font-semibold text-emerald-800">Saldada</strong>
+                            } @else {
+                              {{ it.debt_remaining_amount | money: off.currency: false }} →
+                              Queda
+                              <strong class="font-semibold text-stone-700">
+                                {{ itemRemainingAfter(it) | money: off.currency: false }}
+                              </strong>
+                            }
+                          </p>
+                        </div>
+                        @if (willItemSettle(it)) {
+                          <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">
+                            Saldada
+                          </span>
+                        } @else {
+                          <span class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-700">
+                            Baja {{ it.amount | money: off.currency: false }}
+                          </span>
+                        }
+                      </div>
+                    }
                   </div>
 
-                  <div class="rounded-lg border border-stone-200 bg-stone-50 p-3">
-                    <p class="font-semibold text-rose-700">Debes (se abonará):</p>
-                    <ul class="mt-1.5 space-y-1">
-                      @for (it of off.i_owe_items; track it.payment_id) {
-                        <li class="flex items-center justify-between gap-2">
-                          <span class="truncate text-stone-700">{{ it.expense_title }}</span>
-                          <strong class="shrink-0 tabular-nums text-stone-900">
-                            {{ it.amount | money: off.currency }}
-                          </strong>
-                        </li>
-                      }
-                    </ul>
+                  <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 space-y-2">
+                    <p class="font-semibold text-rose-700">
+                      De lo que le debes ({{ off.i_owe_items.length }})
+                    </p>
+                    @for (it of off.i_owe_items; track it.payment_id) {
+                      <div class="flex items-start justify-between gap-2 border-t border-stone-200/70 pt-2 first:border-t-0 first:pt-0">
+                        <div class="min-w-0">
+                          <p class="truncate font-medium text-stone-900">{{ it.expense_title }}</p>
+                          <p class="mt-0.5 text-[11px] tabular-nums text-stone-500">
+                            @if (willItemSettle(it)) {
+                              {{ it.debt_remaining_amount | money: off.currency: false }} →
+                              <strong class="font-semibold text-emerald-800">Saldada</strong>
+                            } @else {
+                              {{ it.debt_remaining_amount | money: off.currency: false }} →
+                              Queda
+                              <strong class="font-semibold text-stone-700">
+                                {{ itemRemainingAfter(it) | money: off.currency: false }}
+                              </strong>
+                            }
+                          </p>
+                        </div>
+                        @if (willItemSettle(it)) {
+                          <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">
+                            Saldada
+                          </span>
+                        } @else {
+                          <span class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-700">
+                            Baja {{ it.amount | money: off.currency: false }}
+                          </span>
+                        }
+                      </div>
+                    }
                   </div>
                 </div>
 
@@ -218,7 +316,7 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                   </p>
                 </div>
                 <div class="shrink-0 text-right">
-                  <p class="text-[11px] text-stone-500">Máx. cuadre</p>
+                  <p class="text-[11px] text-stone-500">Se cruzan</p>
                   <p class="text-sm font-bold tabular-nums text-emerald-800">
                     {{ cand.max_offset_amount | money: cand.currency: false }}
                   </p>
@@ -294,88 +392,184 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                 </div>
               } @else if (preview(); as prev) {
                 <div class="rounded-2xl border border-emerald-300 bg-emerald-50/40 p-4 sm:p-5 space-y-4">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 class="text-sm font-semibold text-emerald-950">Vista previa del cuadre</h3>
-                      <p class="text-xs text-emerald-900/80">
-                        @if (prev.requires_confirmation) {
-                          Se enviará una propuesta para que {{ prev.counterparty_display_name }} la confirme.
+                  <div>
+                    <h3 class="text-sm font-semibold text-emerald-950">Vista previa del cuadre</h3>
+                    <p class="text-xs text-emerald-900/80">
+                      Así quedarán tus cuentas con {{ prev.counterparty_display_name }} después del cruce.
+                    </p>
+                  </div>
+
+                  <!-- Resultado final principal -->
+                  <div class="rounded-xl border border-emerald-200 bg-white p-4 space-y-1">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                      {{ previewOutcome(prev) === 'mixed' ? 'Resultado parcial' : 'Resultado final' }}
+                    </p>
+
+                    @if (previewOutcome(prev) === 'owed_to_me') {
+                      <p class="text-lg font-bold tabular-nums text-emerald-800">
+                        {{ prev.counterparty_display_name }} te deberá
+                        {{ prev.summary_after.owed_to_me | money: prev.currency: false }}
+                      </p>
+                      <p class="text-xs text-stone-600">
+                        Tú quedarás al día · Se cruzan
+                        <strong class="font-semibold text-stone-800">
+                          {{ prev.offset_amount | money: prev.currency: false }}
+                        </strong>
+                        de ambos lados.
+                      </p>
+                    } @else if (previewOutcome(prev) === 'i_owe') {
+                      <p class="text-lg font-bold tabular-nums text-rose-700">
+                        Le deberás {{ prev.summary_after.i_owe | money: prev.currency: false }} a
+                        {{ prev.counterparty_display_name }}
+                      </p>
+                      <p class="text-xs text-stone-600">
+                        {{ prev.counterparty_display_name }} quedará al día contigo · Se cruzan
+                        <strong class="font-semibold text-stone-800">
+                          {{ prev.offset_amount | money: prev.currency: false }}
+                        </strong>
+                        de ambos lados.
+                      </p>
+                    } @else if (previewOutcome(prev) === 'even') {
+                      <p class="text-lg font-bold text-emerald-800">Quedarán a mano</p>
+                      <p class="text-xs text-stone-600">
+                        Ninguno deberá nada · Se cruzan
+                        <strong class="font-semibold text-stone-800">
+                          {{ prev.offset_amount | money: prev.currency: false }}
+                        </strong>
+                        de ambos lados.
+                      </p>
+                    } @else {
+                      <p class="text-lg font-bold tabular-nums text-emerald-800">
+                        Se cruzarán {{ prev.offset_amount | money: prev.currency: false }}
+                      </p>
+                      <p class="text-xs text-stone-600">
+                        {{ prev.counterparty_display_name }} te deberá
+                        <strong class="font-semibold text-emerald-800">
+                          {{ prev.summary_after.owed_to_me | money: prev.currency: false }}
+                        </strong>
+                        y tú le deberás
+                        <strong class="font-semibold text-rose-700">
+                          {{ prev.summary_after.i_owe | money: prev.currency: false }}
+                        </strong>
+                        (según las deudas seleccionadas).
+                      </p>
+                    }
+                  </div>
+
+                  <!-- Resumen Antes -> Ahora -->
+                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                    <div class="rounded-xl border border-stone-200 bg-white p-3">
+                      <p class="text-stone-500">Lo que {{ prev.counterparty_display_name }} te debe</p>
+                      <p class="mt-1 flex flex-wrap items-center gap-1.5 font-semibold tabular-nums text-stone-700">
+                        <span>{{ prev.summary_before.owed_to_me | money: prev.currency: false }}</span>
+                        <span class="text-stone-400">→</span>
+                        @if (asNumber(prev.summary_after.owed_to_me) <= 0) {
+                          <strong class="text-emerald-800">Al día</strong>
                         } @else {
-                          Como es un invitado sin cuenta, el cuadre se aplicará de inmediato con trazabilidad.
+                          <strong class="text-emerald-800">
+                            {{ prev.summary_after.owed_to_me | money: prev.currency: false }}
+                          </strong>
                         }
                       </p>
                     </div>
-                    <span class="text-lg font-bold tabular-nums text-emerald-900">
-                      {{ prev.offset_amount | money: prev.currency: false }}
-                    </span>
-                  </div>
 
-                  <!-- Resumen Antes -> Después -->
-                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
                     <div class="rounded-xl border border-stone-200 bg-white p-3">
-                      <p class="text-stone-500">{{ prev.counterparty_display_name }} te deberá</p>
-                      <p class="mt-1 font-semibold tabular-nums text-stone-900">
-                        {{ prev.summary_before.owed_to_me | money: prev.currency: false }}
-                        →
-                        <strong class="text-emerald-800">
-                          {{ prev.summary_after.owed_to_me | money: prev.currency: false }}
-                        </strong>
-                      </p>
-                    </div>
-                    <div class="rounded-xl border border-stone-200 bg-white p-3">
-                      <p class="text-stone-500">Tú le deberás a {{ prev.counterparty_display_name }}</p>
-                      <p class="mt-1 font-semibold tabular-nums text-stone-900">
-                        {{ prev.summary_before.i_owe | money: prev.currency: false }}
-                        →
-                        <strong class="text-rose-700">
-                          {{ prev.summary_after.i_owe | money: prev.currency: false }}
-                        </strong>
+                      <p class="text-stone-500">Lo que le debes a {{ prev.counterparty_display_name }}</p>
+                      <p class="mt-1 flex flex-wrap items-center gap-1.5 font-semibold tabular-nums text-stone-700">
+                        <span>{{ prev.summary_before.i_owe | money: prev.currency: false }}</span>
+                        <span class="text-stone-400">→</span>
+                        @if (asNumber(prev.summary_after.i_owe) <= 0) {
+                          <strong class="text-emerald-800">Al día</strong>
+                        } @else {
+                          <strong class="text-rose-700">
+                            {{ prev.summary_after.i_owe | money: prev.currency: false }}
+                          </strong>
+                        }
                       </p>
                     </div>
                   </div>
 
-                  <!-- Deudas afectadas en ambos lados -->
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
-                    <div class="rounded-xl border border-stone-200 bg-white p-3 space-y-1.5">
-                      <p class="font-semibold text-emerald-800">Se descontará de lo que te debe:</p>
-                      @for (a of prev.owed_to_me_allocations; track a.debt_id) {
-                        <div class="flex items-center justify-between gap-2 border-t border-stone-100 pt-1.5 first:border-t-0 first:pt-0">
-                          <div class="min-w-0">
-                            <p class="truncate font-medium text-stone-900">{{ a.expense_title }}</p>
-                            <p class="text-[11px] text-stone-500">
-                              Queda {{ a.remaining_after | money: prev.currency: false }}
-                              @if (a.will_settle) {
-                                · <strong class="text-emerald-800">Saldada</strong>
-                              }
-                            </p>
+                  <!-- Detalle de deudas afectadas -->
+                  <div class="space-y-2">
+                    <p class="text-xs font-semibold text-stone-700">Cómo se ajusta cada deuda</p>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+                      <div class="rounded-xl border border-stone-200 bg-white p-3 space-y-2">
+                        <p class="font-semibold text-emerald-800">
+                          De lo que te debe ({{ prev.owed_to_me_allocations.length }})
+                        </p>
+                        @for (a of prev.owed_to_me_allocations; track a.debt_id) {
+                          <div class="flex items-start justify-between gap-2 border-t border-stone-100 pt-2 first:border-t-0 first:pt-0">
+                            <div class="min-w-0">
+                              <p class="truncate font-medium text-stone-900">{{ a.expense_title }}</p>
+                              <p class="mt-0.5 text-[11px] tabular-nums text-stone-500">
+                                @if (a.will_settle) {
+                                  {{ a.remaining_before | money: prev.currency: false }} →
+                                  <strong class="font-semibold text-emerald-800">Saldada</strong>
+                                } @else {
+                                  {{ a.remaining_before | money: prev.currency: false }} →
+                                  Queda
+                                  <strong class="font-semibold text-stone-700">
+                                    {{ a.remaining_after | money: prev.currency: false }}
+                                  </strong>
+                                }
+                              </p>
+                            </div>
+                            @if (a.will_settle) {
+                              <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">
+                                Saldada
+                              </span>
+                            } @else {
+                              <span class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-700">
+                                Baja {{ a.offset_amount | money: prev.currency: false }}
+                              </span>
+                            }
                           </div>
-                          <span class="shrink-0 font-bold tabular-nums text-emerald-800">
-                            -{{ a.offset_amount | money: prev.currency: false }}
-                          </span>
-                        </div>
-                      }
-                    </div>
+                        }
+                      </div>
 
-                    <div class="rounded-xl border border-stone-200 bg-white p-3 space-y-1.5">
-                      <p class="font-semibold text-rose-700">Se abonará a lo que le debes:</p>
-                      @for (a of prev.i_owe_allocations; track a.debt_id) {
-                        <div class="flex items-center justify-between gap-2 border-t border-stone-100 pt-1.5 first:border-t-0 first:pt-0">
-                          <div class="min-w-0">
-                            <p class="truncate font-medium text-stone-900">{{ a.expense_title }}</p>
-                            <p class="text-[11px] text-stone-500">
-                              Queda {{ a.remaining_after | money: prev.currency: false }}
-                              @if (a.will_settle) {
-                                · <strong class="text-emerald-800">Saldada</strong>
-                              }
-                            </p>
+                      <div class="rounded-xl border border-stone-200 bg-white p-3 space-y-2">
+                        <p class="font-semibold text-rose-700">
+                          De lo que le debes ({{ prev.i_owe_allocations.length }})
+                        </p>
+                        @for (a of prev.i_owe_allocations; track a.debt_id) {
+                          <div class="flex items-start justify-between gap-2 border-t border-stone-100 pt-2 first:border-t-0 first:pt-0">
+                            <div class="min-w-0">
+                              <p class="truncate font-medium text-stone-900">{{ a.expense_title }}</p>
+                              <p class="mt-0.5 text-[11px] tabular-nums text-stone-500">
+                                @if (a.will_settle) {
+                                  {{ a.remaining_before | money: prev.currency: false }} →
+                                  <strong class="font-semibold text-emerald-800">Saldada</strong>
+                                } @else {
+                                  {{ a.remaining_before | money: prev.currency: false }} →
+                                  Queda
+                                  <strong class="font-semibold text-stone-700">
+                                    {{ a.remaining_after | money: prev.currency: false }}
+                                  </strong>
+                                }
+                              </p>
+                            </div>
+                            @if (a.will_settle) {
+                              <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900">
+                                Saldada
+                              </span>
+                            } @else {
+                              <span class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-700">
+                                Baja {{ a.offset_amount | money: prev.currency: false }}
+                              </span>
+                            }
                           </div>
-                          <span class="shrink-0 font-bold tabular-nums text-rose-700">
-                            -{{ a.offset_amount | money: prev.currency: false }}
-                          </span>
-                        </div>
-                      }
+                        }
+                      </div>
                     </div>
                   </div>
+
+                  <p class="text-xs text-stone-600">
+                    @if (prev.requires_confirmation) {
+                      Se enviará una propuesta para que {{ prev.counterparty_display_name }} la confirme antes de aplicar el cuadre.
+                    } @else {
+                      Como es un invitado sin cuenta, el cuadre se aplicará de inmediato con trazabilidad.
+                    }
+                  </p>
 
                   <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                     <input
@@ -515,6 +709,39 @@ export class OffsetsPageComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadAll();
+  }
+
+  protected asNumber(value: string): number {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  protected previewOutcome(prev: OffsetPreviewResponse): 'owed_to_me' | 'i_owe' | 'even' | 'mixed' {
+    return this.balanceOutcome(prev.summary_after);
+  }
+
+  protected balanceOutcome(pair: OffsetBalancePair): 'owed_to_me' | 'i_owe' | 'even' | 'mixed' {
+    const afterOwed = this.asNumber(pair.owed_to_me);
+    const afterIOwe = this.asNumber(pair.i_owe);
+    if (afterOwed > 0 && afterIOwe <= 0) {
+      return 'owed_to_me';
+    }
+    if (afterIOwe > 0 && afterOwed <= 0) {
+      return 'i_owe';
+    }
+    if (afterOwed <= 0 && afterIOwe <= 0) {
+      return 'even';
+    }
+    return 'mixed';
+  }
+
+  protected itemRemainingAfter(item: OffsetPaymentItem): string {
+    const remaining = Math.max(0, this.asNumber(item.debt_remaining_amount) - this.asNumber(item.amount));
+    return remaining.toFixed(2);
+  }
+
+  protected willItemSettle(item: OffsetPaymentItem): boolean {
+    return this.asNumber(this.itemRemainingAfter(item)) <= 0;
   }
 
   protected statusLabel(status: OffsetStatus): string {

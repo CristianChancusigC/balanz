@@ -483,11 +483,65 @@ def create_account_offset(
     return detail
 
 
+def _compute_pending_offset_summaries(
+    db: Session,
+    offset: AccountOffset,
+    *,
+    current_user: Profile,
+    is_proposer: bool,
+    cp_uid: UUID | None,
+    owed_items: list[OffsetPaymentItem],
+    i_owe_items: list[OffsetPaymentItem],
+    open_debts: list | None = None,
+) -> tuple[OffsetBalancePair, OffsetBalancePair]:
+    debts = (
+        open_debts
+        if open_debts is not None
+        else list_user_debts(db, current_user=current_user, status_filter=DebtStatus.OPEN.value)
+    )
+
+    if is_proposer:
+        peer_kind: Literal["user", "guest"] | None = (
+            "user" if cp_uid is not None else ("guest" if offset.counterparty_guest_id is not None else None)
+        )
+        peer_id = cp_uid if cp_uid is not None else offset.counterparty_guest_id
+    else:
+        peer_kind = "user"
+        peer_id = offset.proposer_user_id
+
+    owed_before = ZERO
+    i_owe_before = ZERO
+    if peer_kind is not None and peer_id is not None:
+        for d in debts:
+            cp = d.counterparty
+            matches = (
+                (peer_kind == "user" and cp.user_id == peer_id)
+                or (peer_kind == "guest" and cp.user_id is None and cp.guest_id == peer_id)
+            )
+            if not matches:
+                continue
+            if d.direction == "owed_to_me":
+                owed_before += _quantize(d.remaining_amount)
+            else:
+                i_owe_before += _quantize(d.remaining_amount)
+
+    owed_offset = _quantize(sum((it.amount for it in owed_items), ZERO))
+    i_owe_offset = _quantize(sum((it.amount for it in i_owe_items), ZERO))
+
+    before = OffsetBalancePair(owed_to_me=_quantize(owed_before), i_owe=_quantize(i_owe_before))
+    after = OffsetBalancePair(
+        owed_to_me=max(ZERO, _quantize(owed_before - owed_offset)),
+        i_owe=max(ZERO, _quantize(i_owe_before - i_owe_offset)),
+    )
+    return before, after
+
+
 def _build_offset_detail(
     db: Session,
     offset: AccountOffset,
     *,
     current_user: Profile,
+    open_debts: list | None = None,
 ) -> OffsetDetailResponse | None:
     cp_uid = _effective_offset_counterparty_uid(offset)
     is_proposer = offset.proposer_user_id == current_user.id
@@ -541,6 +595,19 @@ def _build_offset_detail(
 
     peer_display = cp_name if is_proposer else offset.proposer.display_name
     is_pending = offset.status == OffsetStatus.PENDING.value
+    summary_before: OffsetBalancePair | None = None
+    summary_after: OffsetBalancePair | None = None
+    if is_pending:
+        summary_before, summary_after = _compute_pending_offset_summaries(
+            db,
+            offset,
+            current_user=current_user,
+            is_proposer=is_proposer,
+            cp_uid=cp_uid,
+            owed_items=owed_items,
+            i_owe_items=i_owe_items,
+            open_debts=open_debts,
+        )
 
     return OffsetDetailResponse(
         id=offset.id,
@@ -561,6 +628,8 @@ def _build_offset_detail(
         resolved_at=offset.resolved_at,
         owed_to_me_items=owed_items,
         i_owe_items=i_owe_items,
+        summary_before=summary_before,
+        summary_after=summary_after,
     )
 
 
@@ -627,9 +696,16 @@ def list_user_offsets(
     stmt = stmt.order_by(AccountOffset.created_at.desc())
     offsets = list(db.execute(stmt).scalars().unique().all())
 
+    has_pending = any(off.status == OffsetStatus.PENDING.value for off in offsets)
+    open_debts = (
+        list_user_debts(db, current_user=current_user, status_filter=DebtStatus.OPEN.value)
+        if has_pending
+        else None
+    )
+
     items: list[OffsetDetailResponse] = []
     for offset in offsets:
-        built = _build_offset_detail(db, offset, current_user=current_user)
+        built = _build_offset_detail(db, offset, current_user=current_user, open_debts=open_debts)
         if built is not None:
             items.append(built)
     return items
