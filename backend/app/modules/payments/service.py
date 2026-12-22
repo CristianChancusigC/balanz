@@ -530,6 +530,10 @@ def submit_bulk_payment(
         .all()
     )
 
+    if payload.debt_ids:
+        order_index = {d_id: idx for idx, d_id in enumerate(payload.debt_ids)}
+        locked_debts.sort(key=lambda d: order_index.get(d.id, len(order_index)))
+
     eligible: list[tuple[Debt, Decimal, Decimal]] = []
     total_available = ZERO
     currency = "USD"
