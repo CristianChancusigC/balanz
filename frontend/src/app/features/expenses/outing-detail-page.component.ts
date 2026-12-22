@@ -264,8 +264,14 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                         </span>
                       </div>
                       <p class="mt-1 text-xs text-stone-600">
-                        Original: {{ d.original_amount | money: data.currency }} ·
-                        Restante: {{ d.remaining_amount | money: data.currency }}
+                        @if (d.status === 'settled') {
+                          Monto: {{ d.original_amount | money: data.currency }} · Pagada
+                        } @else if (d.status === 'cancelled') {
+                          Monto: {{ d.original_amount | money: data.currency }} · Cancelada
+                        } @else {
+                          Original: {{ d.original_amount | money: data.currency }} ·
+                          Restante: {{ d.remaining_amount | money: data.currency }}
+                        }
                       </p>
                     </div>
 

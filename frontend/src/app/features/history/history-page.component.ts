@@ -215,6 +215,10 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                   <p class="mt-1 text-xs text-stone-600">
                     @if (item.event_type === 'payment') {
                       {{ item.direction === 'owed_to_me' ? 'Abono recibido de' : 'Abono enviado a' }}
+                    } @else if (item.status === 'settled') {
+                      {{ item.direction === 'owed_to_me' ? 'Te pagó' : 'Le pagaste a' }}
+                    } @else if (item.status === 'cancelled') {
+                      Con
                     } @else {
                       {{ item.direction === 'owed_to_me' ? 'Te debe' : 'Le debes a' }}
                     }
@@ -238,19 +242,29 @@ import { MoneyPipe } from '../../shared/pipes/money.pipe';
                       {{ item.original_amount | money: item.currency }}
                     </p>
                     <p class="mt-0.5 text-[11px] text-stone-500">Abono</p>
+                  } @else if (item.status === 'settled') {
+                    <p class="text-sm font-bold tabular-nums text-stone-700">
+                      {{ item.original_amount | money: item.currency }}
+                    </p>
+                    <p class="mt-0.5 text-[11px] font-medium text-emerald-700">Pagado</p>
+                  } @else if (item.status === 'cancelled') {
+                    <p class="text-sm font-bold tabular-nums text-stone-400 line-through">
+                      {{ item.original_amount | money: item.currency }}
+                    </p>
+                    <p class="mt-0.5 text-[11px] text-stone-500">Cancelada</p>
                   } @else {
                     <p
                       class="text-sm font-bold tabular-nums"
-                      [class.text-stone-400]="item.status === 'cancelled'"
-                      [class.line-through]="item.status === 'cancelled'"
-                      [class.text-emerald-800]="item.status !== 'cancelled' && item.direction === 'owed_to_me'"
-                      [class.text-rose-700]="item.status !== 'cancelled' && item.direction === 'i_owe'"
+                      [class.text-emerald-800]="item.direction === 'owed_to_me'"
+                      [class.text-rose-700]="item.direction === 'i_owe'"
                     >
-                      {{ (item.status === 'cancelled' ? item.original_amount : item.remaining_amount) | money: item.currency }}
+                      {{ item.remaining_amount | money: item.currency }}
                     </p>
-                    <p class="mt-0.5 text-[11px] text-stone-500">
-                      Orig. {{ item.original_amount | money: item.currency }}
-                    </p>
+                    @if (item.confirmed_paid !== '0.00') {
+                      <p class="mt-0.5 text-[11px] text-stone-500">
+                        de {{ item.original_amount | money: item.currency }}
+                      </p>
+                    }
                   }
                 </div>
               </div>
