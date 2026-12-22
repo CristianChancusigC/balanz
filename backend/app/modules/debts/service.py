@@ -295,8 +295,10 @@ def get_user_debt_detail(
         and (base_item.direction == "i_owe" or is_guest_external_mode)
     )
 
-    can_edit_expense = debt.expense.status != ExpenseStatus.CANCELLED.value and (
-        debt.expense.created_by == current_user.id or current_user.role == UserRole.ADMIN.value
+    can_edit_expense = (
+        debt.expense.status != ExpenseStatus.CANCELLED.value
+        and debt.status == DebtStatus.OPEN.value
+        and (debt.expense.created_by == current_user.id or current_user.role == UserRole.ADMIN.value)
     )
     can_edit_amount = (
         can_edit_expense

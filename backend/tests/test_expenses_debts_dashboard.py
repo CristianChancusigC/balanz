@@ -506,3 +506,41 @@ def test_update_expense_title_and_description_permissions_and_cancelled_guard(
         client.patch(f"/api/expenses/{expense_id}", json={"description": "Tarde"}).status_code
         == 409
     )
+
+    # Settled expense cannot be edited at all (not even description/title/date) -> 409 & can_edit_expense=False
+    _login(client, creator.username)
+    created_2 = client.post(
+        "/api/expenses/individual",
+        json={
+            "title": "Cena saldada",
+            "description": "Original",
+            "amount": "10.00",
+            "currency": "USD",
+            "expense_date": "2026-12-21",
+            "counterparty_type": "user",
+            "counterparty_id": str(debtor.id),
+            "payer": "me",
+        },
+    ).json()
+    exp2_id = created_2["expense_id"]
+    debt2_id = created_2["debt"]["id"]
+
+    _login(client, debtor.username)
+    pay2_id = client.post(
+        f"/api/debts/{debt2_id}/payments",
+        json={"amount": "10.00", "payment_method": "transfer"},
+    ).json()["payment"]["id"]
+
+    _login(client, creator.username)
+    assert client.post(f"/api/payments/{pay2_id}/confirm").status_code == 200
+    settled_detail = client.get(f"/api/debts/{debt2_id}").json()
+    assert settled_detail["status"] == "settled"
+    assert settled_detail["can_edit_expense"] is False
+    assert settled_detail["can_edit_amount"] is False
+    assert (
+        client.patch(
+            f"/api/expenses/{exp2_id}",
+            json={"title": "Cambio", "description": "Cambio", "expense_date": "2026-12-19"},
+        ).status_code
+        == 409
+    )
