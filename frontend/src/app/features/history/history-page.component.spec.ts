@@ -91,4 +91,55 @@ describe('HistoryPageComponent', () => {
     expect(text2).toContain('Página 2 de 2');
     expect(text2).toContain('Café página 2');
   });
+
+  it('displays original amount and Pagado label instead of USD 0.00 for settled debts', async () => {
+    const fixture = TestBed.createComponent(HistoryPageComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/history?category=all&page=1&page_size=20').flush({
+      items: [
+        {
+          event_type: 'debt',
+          debt_id: 'd-settled',
+          expense_id: 'exp-settled',
+          expense_type: 'individual',
+          title: 'Cena pagada',
+          event_date: '2026-12-10',
+          currency: 'USD',
+          direction: 'i_owe',
+          counterparty: {
+            participant_id: 'p-1',
+            kind: 'user',
+            user_id: 'u-2',
+            guest_id: null,
+            display_name: 'Karen',
+            current_display_name: 'Karen',
+            is_guest_unlinked: false,
+          },
+          original_amount: '18.50',
+          confirmed_paid: '18.50',
+          pending_amount: '0.00',
+          remaining_amount: '0.00',
+          status: 'settled',
+          created_at: '2026-12-10T12:00:00Z',
+        },
+      ],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      total_pages: 1,
+      has_next: false,
+      has_prev: false,
+    });
+    httpMock.expectOne('/api/expenses/group').flush({ items: [], total: 0 });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Le pagaste a');
+    expect(text).toContain('USD 18.50');
+    expect(text).toContain('Pagado');
+    expect(text).not.toContain('USD 0.00');
+  });
 });

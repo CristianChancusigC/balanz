@@ -566,26 +566,46 @@ interface BulkPaymentTarget {
                         }
                       </div>
                       <p class="mt-1 text-xs text-stone-600">
-                        {{ item.direction === 'owed_to_me' ? 'Te debe' : 'Le debes a' }}
+                        @if (item.status === 'settled') {
+                          {{ item.direction === 'owed_to_me' ? 'Te pagó' : 'Le pagaste a' }}
+                        } @else if (item.status === 'cancelled') {
+                          Con
+                        } @else {
+                          {{ item.direction === 'owed_to_me' ? 'Te debe' : 'Le debes a' }}
+                        }
                         <strong class="font-medium text-stone-800">{{ item.counterparty.current_display_name }}</strong>
                         · {{ item.expense_date }}
                       </p>
                     </div>
 
                     <div class="shrink-0 text-right">
-                      <p
-                        class="text-sm font-bold tabular-nums"
-                        [class.text-stone-400]="item.status === 'cancelled'"
-                        [class.line-through]="item.status === 'cancelled'"
-                        [class.text-emerald-800]="item.status !== 'cancelled' && item.direction === 'owed_to_me'"
-                        [class.text-rose-700]="item.status !== 'cancelled' && item.direction === 'i_owe'"
-                      >
-                        {{ (item.status === 'cancelled' ? item.original_amount : item.remaining_amount) | money: item.currency }}
-                      </p>
-                      @if (asNumber(item.pending_amount) > 0) {
-                        <p class="mt-0.5 text-[11px] text-amber-700">
-                          {{ item.pending_amount | money: item.currency }} por confirmar
+                      @if (item.status === 'settled') {
+                        <p class="text-sm font-bold tabular-nums text-stone-700">
+                          {{ item.original_amount | money: item.currency }}
                         </p>
+                        <p class="mt-0.5 text-[11px] font-medium text-emerald-700">Pagado</p>
+                      } @else if (item.status === 'cancelled') {
+                        <p class="text-sm font-bold tabular-nums text-stone-400 line-through">
+                          {{ item.original_amount | money: item.currency }}
+                        </p>
+                      } @else {
+                        <p
+                          class="text-sm font-bold tabular-nums"
+                          [class.text-emerald-800]="item.direction === 'owed_to_me'"
+                          [class.text-rose-700]="item.direction === 'i_owe'"
+                        >
+                          {{ item.remaining_amount | money: item.currency }}
+                        </p>
+                        @if (asNumber(item.confirmed_paid) > 0) {
+                          <p class="mt-0.5 text-[11px] text-stone-500">
+                            de {{ item.original_amount | money: item.currency }}
+                          </p>
+                        }
+                        @if (asNumber(item.pending_amount) > 0) {
+                          <p class="mt-0.5 text-[11px] text-amber-700">
+                            {{ item.pending_amount | money: item.currency }} por confirmar
+                          </p>
+                        }
                       }
                     </div>
                   </div>

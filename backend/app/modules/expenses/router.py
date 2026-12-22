@@ -23,6 +23,7 @@ from app.modules.expenses.service import (
     CounterpartyNotFoundError,
     ExpenseActionForbiddenError,
     ExpenseAlreadyCancelledError,
+    ExpenseAlreadySettledError,
     ExpenseAmountEditForbiddenError,
     ExpenseHasPaymentsError,
     ExpenseNotFoundError,
@@ -158,6 +159,11 @@ def patch_expense_details(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="No se puede editar un gasto cancelado",
+        ) from exc
+    except ExpenseAlreadySettledError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No se puede editar un gasto que ya está saldado",
         ) from exc
     except ExpenseAmountEditForbiddenError as exc:
         raise HTTPException(

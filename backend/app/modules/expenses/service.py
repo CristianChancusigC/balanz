@@ -57,6 +57,10 @@ class ExpenseAlreadyCancelledError(Exception):
     pass
 
 
+class ExpenseAlreadySettledError(Exception):
+    pass
+
+
 class ExpenseHasPaymentsError(Exception):
     pass
 
@@ -470,7 +474,14 @@ def get_group_outing_detail(
         and exp.status == ExpenseStatus.POSTED.value
         and not has_blocking_payments
     )
-    can_edit = is_creator_or_admin and exp.status != ExpenseStatus.CANCELLED.value
+    all_debts_settled = bool(exp.debts) and all(
+        d.status == DebtStatus.SETTLED.value for d in exp.debts
+    )
+    can_edit = (
+        is_creator_or_admin
+        and exp.status != ExpenseStatus.CANCELLED.value
+        and not all_debts_settled
+    )
 
     participant_items: list[GroupParticipantBreakdown] = []
     for ep in sorted(exp.participants, key=lambda item: item.created_at):
@@ -629,7 +640,7 @@ def update_expense_details(
 ) -> Expense:
     expense = db.execute(
         select(Expense)
-        .options(joinedload(Expense.participants))
+        .options(joinedload(Expense.participants), joinedload(Expense.debts))
         .where(Expense.id == expense_id)
     ).scalars().unique().one_or_none()
     if expense is None:
@@ -643,6 +654,9 @@ def update_expense_details(
 
     if expense.status == ExpenseStatus.CANCELLED.value:
         raise ExpenseAlreadyCancelledError
+
+    if expense.debts and all(d.status == DebtStatus.SETTLED.value for d in expense.debts):
+        raise ExpenseAlreadySettledError
 
     changed = False
     if (
