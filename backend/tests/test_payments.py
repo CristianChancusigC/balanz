@@ -464,3 +464,64 @@ def test_bulk_payment_partial_fifo_and_unlinked_guest_collection(
     d2_detail = client.get(f"/api/debts/{d2}").json()
     assert d2_detail["status"] == "open"
     assert d2_detail["remaining_amount"] == "11.00"
+
+
+def test_bulk_payment_respects_selected_debt_ids_and_custom_order(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    creditor = _seed_user(db_session, display_name="Karen")
+    debtor = _seed_user(db_session, display_name="Cristian")
+
+    d_small = _create_individual_debt(
+        client,
+        creditor=creditor,
+        debtor_type="user",
+        debtor_id=str(debtor.id),
+        amount="3.00",
+        title="Café",
+        expense_date="2026-12-01",
+    )
+    d_large = _create_individual_debt(
+        client,
+        creditor=creditor,
+        debtor_type="user",
+        debtor_id=str(debtor.id),
+        amount="12.00",
+        title="Cena",
+        expense_date="2026-12-05",
+    )
+    d_medium = _create_individual_debt(
+        client,
+        creditor=creditor,
+        debtor_type="user",
+        debtor_id=str(debtor.id),
+        amount="7.00",
+        title="Almuerzo",
+        expense_date="2026-12-03",
+    )
+
+    # Debtor selects only d_large and d_medium (highest value first) and pays 15.00
+    _login(client, debtor.username)
+    res = client.post(
+        "/api/payments/bulk",
+        json={
+            "counterparty_kind": "user",
+            "counterparty_id": str(creditor.id),
+            "payment_method": "transfer",
+            "amount": "15.00",
+            "debt_ids": [d_large, d_medium],
+        },
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["payments_count"] == 2
+    assert data["items"][0]["debt_id"] == d_large
+    assert data["items"][0]["amount"] == "12.00"
+    assert data["items"][1]["debt_id"] == d_medium
+    assert data["items"][1]["amount"] == "3.00"
+
+    # Unselected debt d_small remains completely untouched
+    small_detail = client.get(f"/api/debts/{d_small}").json()
+    assert small_detail["pending_amount"] == "0.00"
+    assert small_detail["remaining_amount"] == "3.00"

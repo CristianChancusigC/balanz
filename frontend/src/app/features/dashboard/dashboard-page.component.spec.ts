@@ -232,6 +232,9 @@ describe('DashboardPageComponent', () => {
         curr: string,
       ) => void;
       bulkModal: () => unknown;
+      bulkSortMode: { set: (m: 'amount_desc' | 'amount_asc' | 'date_asc' | 'date_desc') => void };
+      sortedBulkEligibleDebts: () => { id: string }[];
+      toggleBulkDebtSelection: (id: string) => void;
       onSubmitBulkPayment: (t: unknown) => void;
       onConfirmAllPending: () => void;
     };
@@ -309,6 +312,16 @@ describe('DashboardPageComponent', () => {
     });
     fixture.detectChanges();
 
+    // Default sort is highest amount first (d-2 = 13.50 before d-1 = 10.00)
+    expect(comp.sortedBulkEligibleDebts().map((d) => d.id)).toEqual(['d-2', 'd-1']);
+    comp.bulkSortMode.set('amount_asc');
+    expect(comp.sortedBulkEligibleDebts().map((d) => d.id)).toEqual(['d-1', 'd-2']);
+    comp.bulkSortMode.set('amount_desc');
+
+    // Deselect d-1 so only d-2 (13.50) is paid
+    comp.toggleBulkDebtSelection('d-1');
+    fixture.detectChanges();
+
     comp.onSubmitBulkPayment(comp.bulkModal());
     const bulkReq = httpMock.expectOne('/api/payments/bulk');
     expect(bulkReq.request.method).toBe('POST');
@@ -317,13 +330,14 @@ describe('DashboardPageComponent', () => {
       counterparty_id: 'u-9',
       direction: 'i_owe',
       payment_method: 'transfer',
-      amount: '23.50',
+      amount: '13.50',
       note: null,
+      debt_ids: ['d-2'],
     });
     bulkReq.flush({
-      total_amount: '23.50',
+      total_amount: '13.50',
       currency: 'USD',
-      payments_count: 2,
+      payments_count: 1,
       settled_debts_count: 0,
       status: 'pending',
       items: [],
