@@ -305,7 +305,7 @@ interface BulkPaymentTarget {
                             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                               <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                             </svg>
-                            Pagar todo
+                            Pagar deudas
                           </button>
                         }
                         @if (person.is_guest_unlinked && asNumber(person.owed_to_me) > 0) {
@@ -314,7 +314,7 @@ interface BulkPaymentTarget {
                             (click)="openBulkPaymentModal(person, 'owed_to_me', data.currency)"
                             class="inline-flex min-h-8 items-center gap-1 rounded-lg bg-emerald-800 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-900 cursor-pointer"
                           >
-                            Cobrar todo
+                            Cobrar deudas
                           </button>
                         }
                       </div>
@@ -648,25 +648,81 @@ interface BulkPaymentTarget {
                 </button>
               </div>
             } @else {
-              <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="font-medium text-stone-600">
-                    Deudas incluidas ({{ bulkEligibleDebts().length }})
+              <div class="mt-4 rounded-xl border border-stone-200 bg-stone-50 p-3 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span class="font-semibold text-stone-700">
+                    {{ selectedBulkDebts().length }} de {{ sortedBulkEligibleDebts().length }} seleccionadas
                   </span>
-                  <span class="font-bold tabular-nums text-emerald-800">
-                    Disponible: {{ bulkTotalAvailable().toFixed(2) | money: target.currency }}
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      (click)="toggleSelectAllBulkDebts()"
+                      class="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    >
+                      {{
+                        selectedBulkDebts().length === sortedBulkEligibleDebts().length
+                          ? 'Deseleccionar todas'
+                          : 'Seleccionar todas'
+                      }}
+                    </button>
+                  </div>
                 </div>
-                <ul class="mt-2 max-h-36 space-y-1.5 overflow-y-auto pr-1 text-xs">
-                  @for (d of bulkEligibleDebts(); track d.id) {
-                    <li class="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 border border-stone-200/70">
-                      <span class="truncate text-stone-700">{{ d.expense_title }}</span>
-                      <span class="shrink-0 font-semibold tabular-nums text-stone-900">
-                        {{ availableForDebt(d).toFixed(2) | money: d.currency }}
-                      </span>
+
+                <div class="flex items-center justify-between gap-2">
+                  <label for="bulk_sort" class="text-[11px] font-medium text-stone-500">
+                    Ordenar por:
+                  </label>
+                  <select
+                    id="bulk_sort"
+                    [value]="bulkSortMode()"
+                    (change)="onBulkSortChange($event)"
+                    aria-label="Ordenar deudas a pagar"
+                    class="min-h-8 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-medium text-stone-700 focus:border-emerald-700 focus:outline-none"
+                  >
+                    <option value="amount_desc">Mayor valor</option>
+                    <option value="amount_asc">Menor valor</option>
+                    <option value="date_asc">Más antiguas</option>
+                    <option value="date_desc">Más recientes</option>
+                  </select>
+                </div>
+
+                <ul class="max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                  @for (d of sortedBulkEligibleDebts(); track d.id) {
+                    <li>
+                      <label
+                        class="flex items-center justify-between gap-2.5 rounded-lg border px-2.5 py-2 transition cursor-pointer"
+                        [class.border-emerald-400]="isBulkDebtSelected(d.id)"
+                        [class.bg-emerald-50/50]="isBulkDebtSelected(d.id)"
+                        [class.border-stone-200]="!isBulkDebtSelected(d.id)"
+                        [class.bg-white]="!isBulkDebtSelected(d.id)"
+                        [class.opacity-65]="!isBulkDebtSelected(d.id)"
+                      >
+                        <span class="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            [checked]="isBulkDebtSelected(d.id)"
+                            (change)="toggleBulkDebtSelection(d.id)"
+                            class="h-4 w-4 shrink-0 rounded accent-emerald-700 cursor-pointer"
+                          />
+                          <span class="min-w-0">
+                            <span class="block truncate font-medium text-stone-800">{{ d.expense_title }}</span>
+                            <span class="block text-[11px] text-stone-500">{{ d.expense_date }}</span>
+                          </span>
+                        </span>
+                        <span class="shrink-0 font-bold tabular-nums text-stone-900">
+                          {{ availableForDebt(d).toFixed(2) | money: d.currency }}
+                        </span>
+                      </label>
                     </li>
                   }
                 </ul>
+
+                <div class="flex items-center justify-between border-t border-stone-200/80 pt-2 text-xs">
+                  <span class="text-stone-500">Total seleccionado</span>
+                  <span class="font-bold tabular-nums text-emerald-800">
+                    {{ bulkSelectedTotal().toFixed(2) | money: target.currency }}
+                  </span>
+                </div>
               </div>
 
               @if (bulkModalError(); as modalErr) {
@@ -684,9 +740,10 @@ interface BulkPaymentTarget {
                     <button
                       type="button"
                       (click)="fillBulkTotal()"
-                      class="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                      [disabled]="bulkSelectedTotal() <= 0"
+                      class="text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-40 cursor-pointer"
                     >
-                      Usar total ({{ bulkTotalAvailable().toFixed(2) }})
+                      Usar seleccionado ({{ bulkSelectedTotal().toFixed(2) }})
                     </button>
                   </div>
                   <input
@@ -699,7 +756,7 @@ interface BulkPaymentTarget {
                     class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm tabular-nums text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
                   />
                   <p class="mt-1 text-[11px] text-stone-500">
-                    Si ingresas un monto menor al total, se aplicará primero a las deudas más antiguas.
+                    Se aplicará únicamente a las deudas seleccionadas siguiendo el orden mostrado arriba.
                   </p>
                 </div>
 
@@ -727,7 +784,7 @@ interface BulkPaymentTarget {
                     type="text"
                     formControlName="note"
                     maxlength="300"
-                    placeholder="Ej. Pago total de deudas"
+                    placeholder="Ej. Pago de deudas seleccionadas"
                     class="mt-1 block min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
                   />
                 </div>
@@ -743,15 +800,15 @@ interface BulkPaymentTarget {
                   </button>
                   <button
                     type="submit"
-                    [disabled]="submittingBulk()"
+                    [disabled]="submittingBulk() || selectedBulkDebts().length === 0"
                     class="inline-flex min-h-10 items-center justify-center rounded-xl bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-50 cursor-pointer"
                   >
                     {{
                       submittingBulk()
                         ? 'Registrando…'
                         : target.direction === 'i_owe'
-                          ? 'Enviar pago masivo'
-                          : 'Registrar cobro masivo'
+                          ? 'Enviar pago (' + selectedBulkDebts().length + ')'
+                          : 'Registrar cobro (' + selectedBulkDebts().length + ')'
                     }}
                   </button>
                 </div>
@@ -786,6 +843,8 @@ export class DashboardPageComponent implements OnInit {
   protected readonly bulkModal = signal<BulkPaymentTarget | null>(null);
   protected readonly loadingBulkDebts = signal(false);
   protected readonly bulkDebts = signal<DebtItem[]>([]);
+  protected readonly bulkSortMode = signal<'amount_desc' | 'amount_asc' | 'date_asc' | 'date_desc'>('amount_desc');
+  protected readonly bulkSelectedIds = signal<string[]>([]);
   protected readonly submittingBulk = signal(false);
   protected readonly bulkModalError = signal<string | null>(null);
 
@@ -799,8 +858,33 @@ export class DashboardPageComponent implements OnInit {
     this.bulkDebts().filter((d) => this.availableForDebt(d) > 0),
   );
 
-  protected readonly bulkTotalAvailable = computed(() => {
-    const sum = this.bulkEligibleDebts().reduce((acc, d) => acc + this.availableForDebt(d), 0);
+  protected readonly sortedBulkEligibleDebts = computed(() => {
+    const mode = this.bulkSortMode();
+    const list = [...this.bulkEligibleDebts()];
+    list.sort((a, b) => {
+      if (mode === 'amount_desc') {
+        const diff = this.availableForDebt(b) - this.availableForDebt(a);
+        return diff !== 0 ? diff : a.expense_date.localeCompare(b.expense_date);
+      }
+      if (mode === 'amount_asc') {
+        const diff = this.availableForDebt(a) - this.availableForDebt(b);
+        return diff !== 0 ? diff : a.expense_date.localeCompare(b.expense_date);
+      }
+      if (mode === 'date_desc') {
+        return b.expense_date.localeCompare(a.expense_date) || b.created_at.localeCompare(a.created_at);
+      }
+      return a.expense_date.localeCompare(b.expense_date) || a.created_at.localeCompare(b.created_at);
+    });
+    return list;
+  });
+
+  protected readonly selectedBulkDebts = computed(() => {
+    const selected = new Set(this.bulkSelectedIds());
+    return this.sortedBulkEligibleDebts().filter((d) => selected.has(d.id));
+  });
+
+  protected readonly bulkSelectedTotal = computed(() => {
+    const sum = this.selectedBulkDebts().reduce((acc, d) => acc + this.availableForDebt(d), 0);
     return Math.round(sum * 100) / 100;
   });
 
@@ -894,8 +978,13 @@ export class DashboardPageComponent implements OnInit {
           return d.counterparty.is_guest_unlinked && d.counterparty.guest_id === id;
         });
         this.bulkDebts.set(matched);
+        this.bulkSortMode.set('amount_desc');
+        const eligibleIds = matched
+          .filter((d) => this.availableForDebt(d) > 0)
+          .map((d) => d.id);
+        this.bulkSelectedIds.set(eligibleIds);
         this.loadingBulkDebts.set(false);
-        const total = this.bulkTotalAvailable();
+        const total = this.bulkSelectedTotal();
         this.bulkForm.reset({
           amount: total > 0 ? total.toFixed(2) : '',
           payment_method: 'transfer',
@@ -918,10 +1007,48 @@ export class DashboardPageComponent implements OnInit {
     this.bulkModal.set(null);
     this.bulkModalError.set(null);
     this.bulkDebts.set([]);
+    this.bulkSelectedIds.set([]);
+  }
+
+  protected isBulkDebtSelected(debtId: string): boolean {
+    return this.bulkSelectedIds().includes(debtId);
+  }
+
+  protected onBulkSortChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value as
+      | 'amount_desc'
+      | 'amount_asc'
+      | 'date_asc'
+      | 'date_desc';
+    this.bulkSortMode.set(value);
+  }
+
+  protected toggleBulkDebtSelection(debtId: string): void {
+    this.bulkModalError.set(null);
+    const current = this.bulkSelectedIds();
+    const next = current.includes(debtId)
+      ? current.filter((id) => id !== debtId)
+      : [...current, debtId];
+    this.bulkSelectedIds.set(next);
+    const total = this.bulkSelectedTotal();
+    this.bulkForm.controls.amount.setValue(total > 0 ? total.toFixed(2) : '');
+  }
+
+  protected toggleSelectAllBulkDebts(): void {
+    this.bulkModalError.set(null);
+    const allIds = this.sortedBulkEligibleDebts().map((d) => d.id);
+    if (this.selectedBulkDebts().length === allIds.length) {
+      this.bulkSelectedIds.set([]);
+      this.bulkForm.controls.amount.setValue('');
+    } else {
+      this.bulkSelectedIds.set(allIds);
+      const total = this.bulkSelectedTotal();
+      this.bulkForm.controls.amount.setValue(total > 0 ? total.toFixed(2) : '');
+    }
   }
 
   protected fillBulkTotal(): void {
-    const total = this.bulkTotalAvailable();
+    const total = this.bulkSelectedTotal();
     if (total > 0) {
       this.bulkForm.controls.amount.setValue(total.toFixed(2));
     }
@@ -931,6 +1058,12 @@ export class DashboardPageComponent implements OnInit {
     this.bulkModalError.set(null);
     this.error.set(null);
     this.feedback.set(null);
+
+    const selected = this.selectedBulkDebts();
+    if (selected.length === 0) {
+      this.bulkModalError.set('Selecciona al menos una deuda para pagar.');
+      return;
+    }
 
     if (this.bulkForm.invalid) {
       this.bulkForm.markAllAsTouched();
@@ -954,6 +1087,7 @@ export class DashboardPageComponent implements OnInit {
         payment_method: raw.payment_method,
         amount: numAmount.toFixed(2),
         note: raw.note.trim() || null,
+        debt_ids: selected.map((d) => d.id),
       })
       .subscribe({
         next: (res) => {
