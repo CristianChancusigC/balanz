@@ -352,12 +352,43 @@ interface BulkPaymentTarget {
                 <article class="rounded-xl border border-amber-200/80 bg-white p-4 shadow-xs space-y-2.5">
                   <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p class="text-sm font-bold tabular-nums text-stone-900">
-                        {{ off.proposer_name }} propone cuadrar {{ off.total_amount | money: off.currency }}
+                      <p class="text-sm font-bold text-stone-900">
+                        {{ off.proposer_name }} propone cuadrar cuentas
                       </p>
-                      <p class="mt-0.5 text-xs text-stone-600">
-                        Cruza {{ off.owed_to_me_items.length }} a tu favor con {{ off.i_owe_items.length }} a su favor.
-                      </p>
+                      @if (off.summary_after; as after) {
+                        <p class="mt-0.5 text-xs text-stone-600 tabular-nums">
+                          @if (asNumber(after.owed_to_me) > 0 && asNumber(after.i_owe) <= 0) {
+                            Resultado:
+                            <strong class="font-semibold text-emerald-800">
+                              te deberá {{ after.owed_to_me | money: off.currency: false }}
+                            </strong>
+                          } @else if (asNumber(after.i_owe) > 0 && asNumber(after.owed_to_me) <= 0) {
+                            Resultado:
+                            <strong class="font-semibold text-rose-700">
+                              le deberás {{ after.i_owe | money: off.currency: false }}
+                            </strong>
+                          } @else if (asNumber(after.owed_to_me) <= 0 && asNumber(after.i_owe) <= 0) {
+                            Resultado:
+                            <strong class="font-semibold text-emerald-800">quedarán a mano</strong>
+                          } @else {
+                            Se cruzan
+                            <strong class="font-semibold text-stone-800">
+                              {{ off.total_amount | money: off.currency: false }}
+                            </strong>
+                            (te deberá {{ after.owed_to_me | money: off.currency: false }} · le deberás
+                            {{ after.i_owe | money: off.currency: false }})
+                          }
+                          @if (
+                            !(asNumber(after.owed_to_me) > 0 && asNumber(after.i_owe) > 0)
+                          ) {
+                            · Se cruzan {{ off.total_amount | money: off.currency: false }}
+                          }
+                        </p>
+                      } @else {
+                        <p class="mt-0.5 text-xs text-stone-600 tabular-nums">
+                          Se cruzan {{ off.total_amount | money: off.currency: false }} entre tus deudas y las suyas.
+                        </p>
+                      }
                     </div>
                     <a
                       routerLink="/offsets"

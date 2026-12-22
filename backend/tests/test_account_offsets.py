@@ -224,6 +224,8 @@ def test_offset_simple_and_multi_debt_with_double_confirmation_and_traceability(
     # From Karen's perspective: she is owed the 3 debts (20+50+10) and owes the 100 debt
     assert len(pending_offsets[0]["owed_to_me_items"]) == 3
     assert len(pending_offsets[0]["i_owe_items"]) == 1
+    assert pending_offsets[0]["summary_before"] == {"owed_to_me": "80.00", "i_owe": "100.00"}
+    assert pending_offsets[0]["summary_after"] == {"owed_to_me": "0.00", "i_owe": "20.00"}
 
     # Individual payment confirm on an offset payment MUST be rejected (409)
     offset_pay_id = pending_offsets[0]["owed_to_me_items"][0]["payment_id"]
@@ -242,6 +244,8 @@ def test_offset_simple_and_multi_debt_with_double_confirmation_and_traceability(
     )
     assert conf_res.status_code == 200
     assert conf_res.json()["status"] == "confirmed"
+    assert conf_res.json()["summary_before"] is None
+    assert conf_res.json()["summary_after"] is None
 
     # Check Karen's dashboard: she now only owes Cristian USD 20.00 (100 - 80), owed_to_me = 0.00!
     dash_k_after = client.get("/api/dashboard").json()
