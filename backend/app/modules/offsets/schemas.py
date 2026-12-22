@@ -128,6 +128,8 @@ class OffsetDetailResponse(BaseModel):
     resolved_at: datetime | None
     owed_to_me_items: list[OffsetPaymentItem]
     i_owe_items: list[OffsetPaymentItem]
+    summary_before: OffsetBalancePair | None = None
+    summary_after: OffsetBalancePair | None = None
 
 
 class OffsetListResponse(BaseModel):

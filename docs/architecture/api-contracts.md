@@ -491,7 +491,7 @@ Crea atómicamente una propuesta de cuadre bloqueando todas las deudas involucra
 
 ### `GET /api/offsets` y `GET /api/offsets/pending-confirmations`
 - `GET /api/offsets`: historial propio de cuadres con desglose de ambos lados desde la perspectiva del usuario autenticado.
-- `GET /api/offsets/pending-confirmations`: cuadres `pending` que esperan confirmación del usuario autenticado.
+- `GET /api/offsets/pending-confirmations`: cuadres `pending` que esperan confirmación del usuario autenticado, incluyendo `summary_before` y `summary_after` calculados desde la perspectiva del receptor para mostrar cómo quedarán sus saldos si confirma.
 
 ### `POST /api/offsets/{offset_id}/confirm`, `/reject` y `/cancel`
 - `confirm` (solo contraparte): confirma atómicamente todos los abonos espejo, actualiza saldos y marca como `settled` las deudas que llegan a `0.00`.
